@@ -113,6 +113,10 @@
   "popupAddGap": { "message": "Leerraum am Ende einfügen" },
   "popupRestoreAll": { "message": "Alle Texte einblenden" },
   "popupShortcutsHint": { "message": "Tastenkürzel unter chrome://extensions/shortcuts anpassbar" },
+  "shortcutsToggleLabel": { "message": "Tastenkürzel" },
+  "shortcutsToggleHint": { "message": "Alt+Shift+B (Linie), Alt+Shift+G (Leerraum), Alt+Shift+M (Seitenleiste)" },
+  "statusShortcutsOn": { "message": "Tastenkürzel aktiviert" },
+  "statusShortcutsOff": { "message": "Tastenkürzel deaktiviert" },
 
   "errNoFreeSlot": { "message": "Kein freier Speicherplatz für diese Adresse" },
   "errBarNotFound": { "message": "Lesezeichenleiste nicht gefunden" },

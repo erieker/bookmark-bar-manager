@@ -20,6 +20,8 @@ const ENTRY_PREFIX = 'bbm_t_';
 const LEGACY_KEY = 'bbm_hidden_titles';
 const LOCAL_TITLES_KEY = 'bbm_local_titles';
 const LOCAL_FOLDERS_KEY = 'bbm_folder_titles';
+const SETTINGS_KEY = 'bbm_settings';
+const DEFAULT_SETTINGS = { shortcutsEnabled: false };
 const SEP_CACHED_KEYS = {
   bar: 'bbm_sep_cached_bar_v2',
   gap: 'bbm_sep_cached_gap_v2'
@@ -346,6 +348,29 @@ function ensureMigrated() {
   });
 }
 
+async function getSettings() {
+  const data = await sync.get(SETTINGS_KEY);
+  const raw = data[SETTINGS_KEY];
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SETTINGS };
+  return { shortcutsEnabled: raw.shortcutsEnabled === true };
+}
+
+let cachedShortcutsEnabled = DEFAULT_SETTINGS.shortcutsEnabled;
+function refreshSettingsCache() {
+  getSettings().then((s) => { cachedShortcutsEnabled = s.shortcutsEnabled; }).catch(() => {});
+}
+
+// Keep in-memory mirror synced so open-side-panel command can check it without awaiting (preserving user gesture).
+if (chrome.storage && chrome.storage.onChanged) {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'sync' && changes[SETTINGS_KEY]) {
+      const next = changes[SETTINGS_KEY].newValue;
+      cachedShortcutsEnabled = !!(next && next.shortcutsEnabled === true);
+    }
+  });
+}
+refreshSettingsCache();
+
 // ---------- separator favicon cache ----------
 
 async function warmSeparatorFavicon(type) {
@@ -497,19 +522,23 @@ async function showOneUnsafe(item, flatItems, byUrl, localTitles, localFolders) 
 
 async function listBar() {
   return serialized(async () => {
-    const [{ bars, flatItems }, all, localTitles, localFolders, bytesUsed] = await Promise.all([
+    const [{ bars, flatItems }, all, localTitles, localFolders, bytesUsed, settings] = await Promise.all([
       loadBarsWithItems(),
       sync.get(null),
       getLocalMap(LOCAL_TITLES_KEY),
       getLocalMap(LOCAL_FOLDERS_KEY),
-      sync.bytesInUse(null).catch(() => 0)
+      sync.bytesInUse(null).catch(() => 0),
+      getSettings()
     ]);
+    cachedShortcutsEnabled = settings.shortcutsEnabled;
     const { byUrl, usedKeys, legacy } = parseSyncMap(all);
     await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
     const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
     const syncOrphans = findOrphanSyncEntries(flatItems, [...byUrl.values()]);
     const folderOrphans = findOrphanFolderIds(flatItems, localFolders);
-    const itemsUsed = usedKeys.size + (Object.prototype.hasOwnProperty.call(all, LEGACY_KEY) ? 1 : 0);
+    const itemsUsed = usedKeys.size +
+      (Object.prototype.hasOwnProperty.call(all, LEGACY_KEY) ? 1 : 0) +
+      (Object.prototype.hasOwnProperty.call(all, SETTINGS_KEY) ? 1 : 0);
 
     return {
       bars: bars.map((bar) => ({
@@ -558,7 +587,8 @@ async function listBar() {
         itemsUsed,
         itemsQuota: SYNC_MAX_ITEMS,
         orphanCount: syncOrphans.length + folderOrphans.length
-      }
+      },
+      settings
     };
   });
 }
@@ -870,6 +900,20 @@ function importBackup(payload) {
   });
 }
 
+function setSettings(partial) {
+  return serialized(async () => {
+    const current = await getSettings();
+    const next = {
+      shortcutsEnabled: partial && typeof partial.shortcutsEnabled === 'boolean'
+        ? partial.shortcutsEnabled
+        : current.shortcutsEnabled
+    };
+    await sync.set({ [SETTINGS_KEY]: next });
+    cachedShortcutsEnabled = next.shortcutsEnabled;
+    return next;
+  });
+}
+
 // ---------- messaging ----------
 
 function isTrustedSender(sender) {
@@ -909,6 +953,8 @@ async function handle(message) {
       return exportBackup();
     case 'importBackup':
       return importBackup(message.payload);
+    case 'setSettings':
+      return setSettings(message.settings);
     default:
       throw new Error(t('errUnknownAction'));
   }
@@ -931,6 +977,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 if (chrome.commands && chrome.commands.onCommand) {
   chrome.commands.onCommand.addListener((command, tab) => {
     if (command === 'open-side-panel') {
+      if (!cachedShortcutsEnabled) return;
       // Call sidePanel.open synchronously inside the command handler to preserve user gesture.
       if (chrome.sidePanel && chrome.sidePanel.open) {
         if (tab && typeof tab.windowId === 'number') {
@@ -945,18 +992,15 @@ if (chrome.commands && chrome.commands.onCommand) {
       }
       return;
     }
-    if (command === 'add-separator-bar') {
-      addSeparatorAtEnd('bar').then(
-        () => flashBadge('│', '#2563eb'),
-        () => flashBadge('!', '#c5221f')
-      );
-      return;
-    }
-    if (command === 'add-separator-gap') {
-      addSeparatorAtEnd('gap').then(
-        () => flashBadge('⎵', '#4f46e5'),
-        () => flashBadge('!', '#c5221f')
-      );
+    if (command === 'add-separator-bar' || command === 'add-separator-gap') {
+      const sepType = command === 'add-separator-bar' ? 'bar' : 'gap';
+      getSettings().then((s) => {
+        if (!s.shortcutsEnabled) return;
+        return addSeparatorAtEnd(sepType).then(
+          () => flashBadge(sepType === 'bar' ? '│' : '⎵', sepType === 'bar' ? '#2563eb' : '#4f46e5'),
+          () => flashBadge('!', '#c5221f')
+        );
+      }).catch(() => {});
     }
   });
 }

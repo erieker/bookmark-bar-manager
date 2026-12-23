@@ -60,6 +60,11 @@ async function initPopupState() {
     const restoreBtn = document.getElementById('restore-all');
     restoreBtn.disabled = hiddenCount === 0;
 
+    const hintEl = document.querySelector('.shortcut-hint');
+    if (hintEl) {
+      hintEl.style.display = (data && data.settings && data.settings.shortcutsEnabled === true) ? 'block' : 'none';
+    }
+
     if (bars.length > 1) {
       const picker = document.getElementById('bar-picker');
       const select = document.getElementById('bar-select');

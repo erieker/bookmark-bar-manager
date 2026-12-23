@@ -113,6 +113,10 @@
   "popupAddGap": { "message": "Add space at end" },
   "popupRestoreAll": { "message": "Show all names" },
   "popupShortcutsHint": { "message": "Shortcuts configurable under chrome://extensions/shortcuts" },
+  "shortcutsToggleLabel": { "message": "Keyboard shortcuts" },
+  "shortcutsToggleHint": { "message": "Alt+Shift+B (line), Alt+Shift+G (space), Alt+Shift+M (side panel)" },
+  "statusShortcutsOn": { "message": "Keyboard shortcuts enabled" },
+  "statusShortcutsOff": { "message": "Keyboard shortcuts disabled" },
 
   "errNoFreeSlot": { "message": "No free storage slot for this address" },
   "errBarNotFound": { "message": "Bookmarks bar not found" },

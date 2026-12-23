@@ -193,6 +193,10 @@ async function loadBookmarks({ silent = false } = {}) {
     const data = await sendMsg({ action: 'getBookmarks' });
     barGroups = Array.isArray(data && data.bars) ? data.bars : [];
     storageInfo = (data && data.storage) || null;
+    const shortcutsToggle = document.getElementById('shortcuts-toggle');
+    if (shortcutsToggle && data && data.settings) {
+      shortcutsToggle.checked = data.settings.shortcutsEnabled === true;
+    }
     updateStorageMeta();
     renderBars();
   } catch (e) {
@@ -914,6 +918,14 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('refresh-btn').addEventListener('click', () => loadBookmarks());
+
+  document.getElementById('shortcuts-toggle').addEventListener('change', (e) => {
+    const enabled = e.target.checked;
+    runAction(async () => {
+      await sendMsg({ action: 'setSettings', settings: { shortcutsEnabled: enabled } });
+      showStatus(enabled ? t('statusShortcutsOn') : t('statusShortcutsOff'));
+    });
+  });
 
   if (chrome.bookmarks) {
     chrome.bookmarks.onCreated.addListener(scheduleLiveReload);
