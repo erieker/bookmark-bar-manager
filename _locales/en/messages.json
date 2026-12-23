@@ -129,6 +129,8 @@
   "suggestChip": { "message": "Suggestion: $1" },
   "undoBtn": { "message": "Undo" },
   "statusUndone": { "message": "Undone" },
+  "statusFilterCleared": { "message": "Filter cleared to show item" },
+  "inlineNameAria": { "message": "New name for $1" },
   "statusDotAdded": { "message": "Dot added" },
   "statusWideAdded": { "message": "Wide space added" },
   "popupRestoreAll": { "message": "Show all names" },
@@ -156,5 +158,6 @@
   "errInvalidBackup": { "message": "Invalid backup file" },
   "errInvalidBackupEntries": { "message": "Backup entries are invalid or too large" },
   "errUnknownAction": { "message": "Unknown action" },
-  "errUntrustedSender": { "message": "Sender not allowed" }
+  "errUntrustedSender": { "message": "Sender not allowed" },
+  "errSidePanelUnavailable": { "message": "Side panel unavailable" }
 }

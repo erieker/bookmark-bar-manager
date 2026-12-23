@@ -30,6 +30,7 @@ const SEP_CACHED_KEYS = {
 };
 const MAX_COLLISION_SLOTS = 15;
 const SYNC_QUOTA_BYTES = 102400;
+const SYNC_MAX_ITEM_BYTES = 8192;
 const SYNC_MAX_ITEMS = 512;
 const BACKUP_FORMAT = 'bookmark-bar-manager-backup';
 const BACKUP_VERSION = 2;
@@ -107,6 +108,7 @@ function serialized(task) {
 
 // ---------- badge feedback for keyboard commands ----------
 
+// In MV3 a 1.4s timer usually completes before the SW idles out; chrome.alarms has a 30s minimum.
 let badgeTimer = null;
 function flashBadge(text, color) {
   if (!chrome.action || !chrome.action.setBadgeText) return;
@@ -159,18 +161,28 @@ function allSame(list) {
   return list.length <= 1 || list.every((v) => v === list[0]);
 }
 
+function entryByteSize(key, value) {
+  const json = JSON.stringify({ [key]: value });
+  if (typeof TextEncoder === 'function') {
+    return new TextEncoder().encode(json).length;
+  }
+  return json.length * 3;
+}
+
 function parseSyncMap(all) {
   const byUrl = new Map();
   const usedKeys = new Set();
+  const allSyncEntries = [];
   for (const [k, v] of Object.entries(all)) {
     if (!k.startsWith(ENTRY_PREFIX)) continue;
     usedKeys.add(k);
+    allSyncEntries.push({ key: k, entry: v });
     if (v && typeof v.u === 'string' && entryTitles(v).length > 0 && !byUrl.has(v.u)) {
       byUrl.set(v.u, { key: k, entry: v });
     }
   }
   const legacy = (all[LEGACY_KEY] && typeof all[LEGACY_KEY] === 'object') ? all[LEGACY_KEY] : {};
-  return { byUrl, usedKeys, legacy };
+  return { byUrl, usedKeys, allSyncEntries, legacy };
 }
 
 function findSlotForUrl(url, usedKeys, byUrl) {
@@ -318,14 +330,49 @@ function resolveHiddenMap(flatItems, byUrl, localTitles) {
   return resolved;
 }
 
-function findOrphanSyncEntries(flatItems, allEntries) {
+function findOrphanSyncEntries(flatItems, allSyncEntries, byUrl) {
   const hiddenUrls = new Set();
   for (const item of flatItems) {
     if (isHiddenCandidate(item)) hiddenUrls.add(item.url);
   }
-  return allEntries
-    .filter(({ entry }) => !hiddenUrls.has(entry.u))
-    .map(({ key, entry }) => ({ key, url: entry.u, titles: entryTitles(entry) }));
+  return allSyncEntries
+    .filter(({ key, entry }) => {
+      const titles = entryTitles(entry);
+      if (!entry || typeof entry.u !== 'string' || titles.length === 0) return true;
+      if (!hiddenUrls.has(entry.u)) return true;
+      // Flag shadowed duplicate sync keys only when every title is already covered by the canonical key.
+      const canonical = byUrl.get(entry.u);
+      if (canonical && canonical.key !== key) {
+        const canonicalTitles = new Set(entryTitles(canonical.entry));
+        if (titles.every((title) => canonicalTitles.has(title))) return true;
+      }
+      return false;
+    })
+    .map(({ key, entry }) => ({
+      key,
+      url: entry && typeof entry.u === 'string' ? entry.u : '',
+      titles: entryTitles(entry)
+    }));
+}
+
+function findOrphanLocalTitleIds(flatItems, byUrl, localTitles) {
+  const hiddenById = new Map();
+  for (const item of flatItems) {
+    if (isHiddenCandidate(item)) hiddenById.set(item.id, item);
+  }
+  return Object.keys(localTitles).filter((id) => {
+    const rec = localTitles[id];
+    const item = hiddenById.get(id);
+    return !item || !rec || rec.u !== item.url || !byUrl.has(item.url);
+  });
+}
+
+async function pruneStaleLocalTitles(flatItems, byUrl, localTitles) {
+  const staleIds = findOrphanLocalTitleIds(flatItems, byUrl, localTitles);
+  if (staleIds.length === 0) return 0;
+  for (const id of staleIds) delete localTitles[id];
+  await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
+  return staleIds.length;
 }
 
 function findOrphanFolderIds(flatItems, localFolders) {
@@ -369,9 +416,11 @@ async function getSettings() {
   return { shortcutsEnabled: raw.shortcutsEnabled === true };
 }
 
-let cachedShortcutsEnabled = DEFAULT_SETTINGS.shortcutsEnabled;
+let cachedShortcutsEnabled = null;
 function refreshSettingsCache() {
-  getSettings().then((s) => { cachedShortcutsEnabled = s.shortcutsEnabled; }).catch(() => {});
+  getSettings()
+    .then((s) => { cachedShortcutsEnabled = s.shortcutsEnabled; })
+    .catch(() => { if (cachedShortcutsEnabled === null) cachedShortcutsEnabled = false; });
 }
 
 // Keep in-memory mirror synced so open-side-panel command can check it without awaiting (preserving user gesture).
@@ -397,23 +446,29 @@ async function warmSeparatorFavicon(type) {
       url: HOSTED_SEPARATOR_URLS[type],
       active: false
     });
-    await local.set({ [flagKey]: true });
     if (tab && typeof tab.id === 'number' && chrome.tabs && chrome.tabs.onUpdated && chrome.tabs.remove) {
       let closed = false;
+      let loaded = false;
       const cleanup = () => {
         if (closed) return;
         closed = true;
         chrome.tabs.onUpdated.removeListener(onUpdated);
         clearTimeout(fallbackTimer);
+        clearTimeout(closeTimer);
         chrome.tabs.remove(tab.id, () => { void chrome.runtime.lastError; });
       };
+      let closeTimer = null;
       const onUpdated = (tabId, changeInfo) => {
-        if (tabId === tab.id && changeInfo.status === 'complete') {
-          setTimeout(cleanup, 700);
+        if (tabId === tab.id && changeInfo.status === 'complete' && !loaded) {
+          loaded = true;
+          local.set({ [flagKey]: true }).catch(() => {});
+          closeTimer = setTimeout(cleanup, 700);
         }
       };
       chrome.tabs.onUpdated.addListener(onUpdated);
       const fallbackTimer = setTimeout(cleanup, 6000);
+    } else {
+      await local.set({ [flagKey]: true });
     }
   } catch (_) {
     // Non-fatal: separator still works; Chrome caches its favicon once visited.
@@ -545,14 +600,13 @@ async function listBar() {
       getSettings()
     ]);
     cachedShortcutsEnabled = settings.shortcutsEnabled;
-    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
+    const { byUrl, usedKeys, allSyncEntries, legacy } = parseSyncMap(all);
     await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+    await pruneStaleLocalTitles(flatItems, byUrl, localTitles);
     const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
-    const syncOrphans = findOrphanSyncEntries(flatItems, [...byUrl.values()]);
+    const syncOrphans = findOrphanSyncEntries(flatItems, allSyncEntries, byUrl);
     const folderOrphans = findOrphanFolderIds(flatItems, localFolders);
-    const itemsUsed = usedKeys.size +
-      (Object.prototype.hasOwnProperty.call(all, LEGACY_KEY) ? 1 : 0) +
-      (Object.prototype.hasOwnProperty.call(all, SETTINGS_KEY) ? 1 : 0);
+    const itemsUsed = Object.keys(all).length;
 
     const urlCounts = new Map();
     for (const item of flatItems) {
@@ -726,44 +780,36 @@ function showAllText() {
   });
 }
 
-function addSeparator(afterIndex, type, requestedBarId) {
-  return serialized(async () => {
-    if (!Object.prototype.hasOwnProperty.call(HOSTED_SEPARATOR_URLS, type)) throw new Error(t('errUnknownSeparator'));
-    const { bars } = await loadBarsWithItems();
-    let targetBar = null;
-    if (requestedBarId !== undefined && requestedBarId !== null) {
-      if (!isValidId(requestedBarId)) throw new Error(t('errInvalidBarId'));
-      targetBar = bars.find((bar) => bar.id === requestedBarId) || null;
-      if (!targetBar) throw new Error(t('errBarNotFound'));
-    } else {
-      targetBar = bars.find((bar) => bar.items.length > 0) || bars[0];
-    }
-    if (!Number.isInteger(afterIndex) || afterIndex < 0 || afterIndex > targetBar.items.length) {
-      throw new Error(t('errInvalidPosition'));
-    }
-    await bm.create({
-      parentId: targetBar.id,
-      index: afterIndex,
-      title: HOSTED_SEPARATOR_TITLES[type],
-      url: HOSTED_SEPARATOR_URLS[type]
-    });
-    await warmSeparatorFavicon(type);
+async function createSeparatorUnsafe(type, requestedBarId, requestedIndex) {
+  if (!Object.prototype.hasOwnProperty.call(HOSTED_SEPARATOR_URLS, type)) throw new Error(t('errUnknownSeparator'));
+  const { bars } = await loadBarsWithItems();
+  let targetBar = null;
+  if (requestedBarId !== undefined && requestedBarId !== null) {
+    if (!isValidId(requestedBarId)) throw new Error(t('errInvalidBarId'));
+    targetBar = bars.find((bar) => bar.id === requestedBarId) || null;
+    if (!targetBar) throw new Error(t('errBarNotFound'));
+  } else {
+    targetBar = bars.find((bar) => bar.items.length > 0) || bars[0];
+  }
+  const index = requestedIndex === null ? targetBar.items.length : requestedIndex;
+  if (!Number.isInteger(index) || index < 0 || index > targetBar.items.length) {
+    throw new Error(t('errInvalidPosition'));
+  }
+  await bm.create({
+    parentId: targetBar.id,
+    index,
+    title: HOSTED_SEPARATOR_TITLES[type],
+    url: HOSTED_SEPARATOR_URLS[type]
   });
+  await warmSeparatorFavicon(type);
+}
+
+function addSeparator(afterIndex, type, requestedBarId) {
+  return serialized(() => createSeparatorUnsafe(type, requestedBarId, afterIndex));
 }
 
 function addSeparatorAtEnd(type) {
-  return serialized(async () => {
-    if (!Object.prototype.hasOwnProperty.call(HOSTED_SEPARATOR_URLS, type)) throw new Error(t('errUnknownSeparator'));
-    const { bars } = await loadBarsWithItems();
-    const targetBar = bars.find((bar) => bar.items.length > 0) || bars[0];
-    await bm.create({
-      parentId: targetBar.id,
-      index: targetBar.items.length,
-      title: HOSTED_SEPARATOR_TITLES[type],
-      url: HOSTED_SEPARATOR_URLS[type]
-    });
-    await warmSeparatorFavicon(type);
-  });
+  return serialized(() => createSeparatorUnsafe(type, null, null));
 }
 
 function removeSeparator(id) {
@@ -869,13 +915,14 @@ function setTitle(id, title) {
 
 function cleanupOrphans() {
   return serialized(async () => {
-    const [{ flatItems }, all, localFolders] = await Promise.all([
+    const [{ flatItems }, all, localTitles, localFolders] = await Promise.all([
       loadBarsWithItems(),
       sync.get(null),
+      getLocalMap(LOCAL_TITLES_KEY),
       getLocalMap(LOCAL_FOLDERS_KEY)
     ]);
-    const { byUrl } = parseSyncMap(all);
-    const syncOrphans = findOrphanSyncEntries(flatItems, [...byUrl.values()]);
+    const { byUrl, allSyncEntries } = parseSyncMap(all);
+    const syncOrphans = findOrphanSyncEntries(flatItems, allSyncEntries, byUrl);
     const folderOrphans = findOrphanFolderIds(flatItems, localFolders);
     if (syncOrphans.length > 0) {
       await sync.remove(syncOrphans.map((o) => o.key));
@@ -884,7 +931,9 @@ function cleanupOrphans() {
       for (const id of folderOrphans) delete localFolders[id];
       await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
     }
-    return { removed: syncOrphans.length + folderOrphans.length };
+    const localRemoved = await pruneStaleLocalTitles(flatItems, byUrl, localTitles);
+    const visibleRemoved = syncOrphans.length + folderOrphans.length;
+    return { removed: visibleRemoved > 0 ? visibleRemoved : localRemoved };
   });
 }
 
@@ -935,9 +984,14 @@ function importBackup(payload) {
         continue;
       }
       const rawTitles = Array.isArray(raw.titles) ? raw.titles : (typeof raw.title === 'string' ? [raw.title] : []);
-      const cleanTitles = rawTitles
-        .filter((v) => typeof v === 'string' && v.trim() !== '' && v.length <= MAX_BACKUP_TITLE_LEN)
-        .slice(0, MAX_TITLES_PER_URL);
+      const trimmedTitles = rawTitles
+        .filter((v) => typeof v === 'string')
+        .map((v) => v.trim())
+        .filter((v) => v !== '' && v.length <= MAX_BACKUP_TITLE_LEN);
+      if (trimmedTitles.length > MAX_TITLES_PER_URL) {
+        invalid += trimmedTitles.length - MAX_TITLES_PER_URL;
+      }
+      const cleanTitles = trimmedTitles.slice(0, MAX_TITLES_PER_URL);
       if (cleanTitles.length === 0) {
         invalid++;
         continue;
@@ -949,6 +1003,10 @@ function importBackup(payload) {
       const { key } = findSlotForUrl(raw.url, usedKeys, byUrl);
       const compact = allSame(cleanTitles) ? [cleanTitles[0]] : cleanTitles;
       const value = makeEntryValue(raw.url, compact, false);
+      if (entryByteSize(key, value) > SYNC_MAX_ITEM_BYTES) {
+        invalid++;
+        continue;
+      }
       toWrite[key] = value;
       usedKeys.add(key);
       byUrl.set(raw.url, { key, entry: value });
@@ -957,27 +1015,31 @@ function importBackup(payload) {
 
     if (Object.keys(toWrite).length > 0) await sync.set(toWrite);
 
-    if (Array.isArray(payload.folders) && payload.folders.length <= SYNC_MAX_ITEMS) {
-      let foldersChanged = false;
-      for (const f of payload.folders) {
-        if (!f || typeof f !== 'object' || !isValidId(f.id) || typeof f.title !== 'string') {
-          invalid++;
-          continue;
+    if (payload.folders !== undefined) {
+      if (!Array.isArray(payload.folders) || payload.folders.length > SYNC_MAX_ITEMS) {
+        invalid++;
+      } else {
+        let foldersChanged = false;
+        for (const f of payload.folders) {
+          if (!f || typeof f !== 'object' || !isValidId(f.id) || typeof f.title !== 'string') {
+            invalid++;
+            continue;
+          }
+          const cleaned = f.title.trim();
+          if (cleaned === '' || cleaned.length > MAX_BACKUP_TITLE_LEN) {
+            invalid++;
+            continue;
+          }
+          if (Object.prototype.hasOwnProperty.call(localFolders, f.id)) {
+            skipped++;
+            continue;
+          }
+          localFolders[f.id] = cleaned;
+          foldersChanged = true;
+          imported++;
         }
-        const cleaned = f.title.trim();
-        if (cleaned === '' || cleaned.length > MAX_BACKUP_TITLE_LEN) {
-          invalid++;
-          continue;
-        }
-        if (Object.prototype.hasOwnProperty.call(localFolders, f.id)) {
-          skipped++;
-          continue;
-        }
-        localFolders[f.id] = cleaned;
-        foldersChanged = true;
-        imported++;
+        if (foldersChanged) await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
       }
-      if (foldersChanged) await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
     }
 
     return { imported, skipped, invalid };
@@ -1060,22 +1122,41 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 // ---------- keyboard shortcuts ----------
 
+function openSidePanelForTab(tab, onFail) {
+  if (!chrome.sidePanel || !chrome.sidePanel.open) return;
+  const invoke = (windowId) => {
+    try {
+      Promise.resolve(chrome.sidePanel.open({ windowId })).catch(() => {
+        if (onFail) onFail();
+      });
+    } catch (_) {
+      if (onFail) onFail();
+    }
+  };
+  if (tab && typeof tab.windowId === 'number') {
+    invoke(tab.windowId);
+  } else if (chrome.windows && chrome.windows.getLastFocused) {
+    chrome.windows.getLastFocused((win) => {
+      if (win && typeof win.id === 'number') invoke(win.id);
+    });
+  }
+}
+
 if (chrome.commands && chrome.commands.onCommand) {
   chrome.commands.onCommand.addListener((command, tab) => {
     if (command === 'open-side-panel') {
-      if (!cachedShortcutsEnabled) return;
-      // Call sidePanel.open synchronously inside the command handler to preserve user gesture.
-      if (chrome.sidePanel && chrome.sidePanel.open) {
-        if (tab && typeof tab.windowId === 'number') {
-          chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
-        } else if (chrome.windows && chrome.windows.getLastFocused) {
-          chrome.windows.getLastFocused((win) => {
-            if (win && typeof win.id === 'number') {
-              chrome.sidePanel.open({ windowId: win.id }).catch(() => {});
-            }
-          });
-        }
+      if (cachedShortcutsEnabled === false) return;
+      if (cachedShortcutsEnabled === true) {
+        // Call sidePanel.open synchronously inside the command handler to preserve user gesture.
+        openSidePanelForTab(tab);
+        return;
       }
+      // Cold SW wake before settings cache loaded: load first, then try open (or hint retry if gesture expired).
+      getSettings().then((s) => {
+        cachedShortcutsEnabled = s.shortcutsEnabled;
+        if (!s.shortcutsEnabled) return;
+        openSidePanelForTab(tab, () => flashBadge('↻', '#2563eb'));
+      }).catch(() => {});
       return;
     }
     if (command === 'add-separator-bar' || command === 'add-separator-gap') {

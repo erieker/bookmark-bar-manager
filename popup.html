@@ -18,8 +18,8 @@
       --text-dark: #eef1f7;
       --muted-light: #5c6473;
       --muted-dark: #9ba3b4;
-      --faint-light: #818999;
-      --faint-dark: #747d90;
+      --faint-light: #666e7e;
+      --faint-dark: #858ea2;
       --accent-light: #2563eb;
       --accent-dark: #7aa7ff;
       --accent-soft-light: #edf2ff;
@@ -223,6 +223,17 @@
       font-size: 12px;
       background: var(--surface-alt);
       color: var(--text);
+    }
+
+    .bar-picker select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+      }
     }
 
     .status {

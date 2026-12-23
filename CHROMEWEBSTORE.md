@@ -48,7 +48,7 @@ PERMISSIONS
 SUPPORT
 Questions, bugs, or feedback? Open an issue at https://github.com/erieker/bookmark-bar-manager/issues.
 
-Version 1.2.0 — Added JSON backup export/import, bulk hide/show confirmation dialogs, search and filter, drag-and-drop and keyboard reordering, automatic light/dark mode, orphaned backup cleanup, missing-name inline editing, and outdated separator repair.
+Version 1.2.0 — Added live bar preview, inline renaming with domain suggestions, dot & wide space separators, undo toasts, duplicate badges, folder hiding, side panel support, opt-in keyboard shortcuts, English/German localization, JSON backup export/import, bulk hide/show confirmations, search & filter, drag-and-drop/keyboard reordering, light/dark mode, orphaned backup cleanup, and outdated separator repair.
 
 **Category** [REQUIRED]
 Productivity
@@ -74,7 +74,7 @@ English (localized in English & German via `_locales/en` and `_locales/de`)
 - Screenshot 1: Settings page showing the bookmarks list with hidden (icon-only) bookmarks, visible toggles, search/filter toolbar, and separators.
 - Screenshot 2: Before/after comparison of a crowded Chrome bookmarks bar transformed into a clean icon-only bar with separators.
 - Screenshot 3: Dark mode view + toolbar popup opened next to the bookmarks bar (showing quick separator insertion and hidden counter).
-- Icon note: `icons/icon128.png` is valid 128×128 PNG; a crisp vector-rendered icon is recommended before launch for stronger store appeal.
+- Icon note: `icons/icon128.png` is freshly rendered and matches all store dimension requirements (`16×16`, `48×48`, `128×128`).
 
 ## Permissions Justification
 
@@ -138,7 +138,7 @@ Eugen Rieker
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 1.2.0 | 2026-12-23 | Store-ready release: JSON backup export/import, bulk hide/show with confirmation dialogs, search & filter, drag-and-drop and keyboard reordering, automatic light/dark mode, orphaned backup cleanup, missing-name inline editing, and outdated separator repair. | Draft |
+| 1.2.0 | 2026-12-23 | Store-ready release: live bar preview, inline rename with domain suggestions, dot & wide space separators, undo toasts, duplicate badges, folder hiding, side panel, opt-in keyboard shortcuts, EN/DE i18n, JSON backup export/import, bulk hide/show with confirmations, search & filter, drag-and-drop/keyboard reordering, light/dark mode, orphaned backup cleanup, outdated separator repair, and review/a11y fixes. | Draft |
 | 1.1.0 | 2026-12-23 | Simultaneous Google account & local bookmarks bar support, duplicate URLs with distinct names, 32-bit hash collision probing, live bookmark refresh. | Local |
 | 1.0.8 | 2026-12-23 | Dynamic bookmarks bar ID lookup (Chrome 134+), idempotent legacy migration, separator favicon warmup & history-back fix, accessibility & typo fixes. | Local |
 | 1.0.7 | 2026-12-10 | URL-keyed storage in `chrome.storage.sync`, input validation, serialized state queue. | Local |
