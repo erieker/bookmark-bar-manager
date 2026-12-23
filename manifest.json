@@ -1,15 +1,17 @@
 {
   "manifest_version": 3,
-  "name": "Bookmark Bar Manager",
+  "name": "__MSG_extName__",
   "version": "1.2.0",
-  "description": "Hide bookmark names per item, add separators, reorder items, and back up or sync original names across devices.",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
   "author": "Eugen Rieker",
   "homepage_url": "https://erieker.github.io/bookmark-bar-manager/",
-  "minimum_chrome_version": "104",
+  "minimum_chrome_version": "116",
   "permissions": [
     "bookmarks",
     "storage",
-    "favicon"
+    "favicon",
+    "sidePanel"
   ],
   "background": {
     "service_worker": "background.js"
@@ -19,7 +21,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Bookmark Bar Manager",
+    "default_title": "__MSG_extName__",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -29,6 +31,32 @@
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true
+  },
+  "side_panel": {
+    "default_path": "options.html?view=sidepanel"
+  },
+  "commands": {
+    "add-separator-bar": {
+      "suggested_key": {
+        "default": "Alt+Shift+B",
+        "mac": "MacCtrl+Shift+B"
+      },
+      "description": "__MSG_cmdAddBar__"
+    },
+    "add-separator-gap": {
+      "suggested_key": {
+        "default": "Alt+Shift+G",
+        "mac": "MacCtrl+Shift+G"
+      },
+      "description": "__MSG_cmdAddGap__"
+    },
+    "open-side-panel": {
+      "suggested_key": {
+        "default": "Alt+Shift+M",
+        "mac": "MacCtrl+Shift+M"
+      },
+      "description": "__MSG_cmdOpenSidePanel__"
+    }
   },
   "icons": {
     "16": "icons/icon16.png",

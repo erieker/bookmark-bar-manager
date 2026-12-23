@@ -5,6 +5,22 @@
 let statusTimer = null;
 let busy = false;
 
+function t(key, ...subs) {
+  if (chrome.i18n && typeof chrome.i18n.getMessage === 'function') {
+    const msg = chrome.i18n.getMessage(key, subs.map(String));
+    if (msg) return msg;
+  }
+  return key;
+}
+
+function applyI18n() {
+  const uiLang = chrome.i18n && chrome.i18n.getUILanguage ? chrome.i18n.getUILanguage() : 'en';
+  document.documentElement.lang = uiLang.startsWith('de') ? 'de' : 'en';
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    el.textContent = t(el.dataset.i18n);
+  });
+}
+
 function showStatus(msg, isError) {
   const el = document.getElementById('status');
   el.textContent = msg;
@@ -18,16 +34,16 @@ function sendMsg(payload) {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage(payload, (response) => {
       if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
-      else if (!response) reject(new Error('Keine Antwort von der Erweiterung'));
-      else if (!response.success) reject(new Error(response.error || 'Unbekannter Fehler'));
+      else if (!response) reject(new Error(t('statusNoResponse')));
+      else if (!response.success) reject(new Error(response.error || t('statusUnknownError')));
       else resolve(response.data);
     });
   });
 }
 
 function barLabel(bar) {
-  if (bar.syncing === true) return `${bar.title} · Google-Konto`;
-  if (bar.syncing === false) return `${bar.title} · Lokal`;
+  if (bar.syncing === true) return `${bar.title} · ${t('badgeAccount')}`;
+  if (bar.syncing === false) return `${bar.title} · ${t('badgeLocal')}`;
   return bar.title;
 }
 
@@ -68,7 +84,7 @@ async function addAtEnd(type) {
   try {
     const data = await sendMsg({ action: 'getBookmarks' });
     const bars = Array.isArray(data && data.bars) ? data.bars : [];
-    if (!bars.length) throw new Error('Keine Lesezeichenleiste gefunden');
+    if (!bars.length) throw new Error(t('errBarNotFound'));
     const select = document.getElementById('bar-select');
     const selectedId = select && select.value ? select.value : null;
     const targetBar = (selectedId && bars.find((b) => b.id === selectedId))
@@ -80,9 +96,9 @@ async function addAtEnd(type) {
       afterIndex: targetBar.items.length,
       separatorType: type
     });
-    showStatus(type === 'bar' ? 'Linie eingefügt' : 'Leerraum eingefügt', false);
+    showStatus(type === 'bar' ? t('statusLineAdded') : t('statusGapAdded'), false);
   } catch (err) {
-    showStatus('Fehler: ' + err.message, true);
+    showStatus(t('statusErrorPrefix', err.message), true);
   } finally {
     busy = false;
   }
@@ -93,21 +109,35 @@ async function restoreAll() {
   busy = true;
   try {
     const res = await sendMsg({ action: 'showAllText' });
-    const msg = `${res.restored} wiederhergestellt` + (res.failed ? `, ${res.failed} fehlgeschlagen` : '');
+    const msg = t('statusShowAllDone', res.restored) + (res.failed ? t('statusFailedSuffix', res.failed) : '');
     showStatus(msg, res.failed > 0 && res.restored === 0);
     await initPopupState();
   } catch (err) {
-    showStatus('Fehler: ' + err.message, true);
+    showStatus(t('statusErrorPrefix', err.message), true);
   } finally {
     busy = false;
   }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  applyI18n();
   const versionEl = document.getElementById('version');
   if (versionEl) versionEl.textContent = 'v' + chrome.runtime.getManifest().version;
   document.getElementById('open-options').addEventListener('click', () => {
     chrome.runtime.openOptionsPage(() => window.close());
+  });
+  document.getElementById('open-sidepanel').addEventListener('click', () => {
+    if (!chrome.sidePanel || !chrome.sidePanel.open) {
+      chrome.runtime.openOptionsPage(() => window.close());
+      return;
+    }
+    chrome.windows.getCurrent((win) => {
+      if (win && typeof win.id === 'number') {
+        chrome.sidePanel.open({ windowId: win.id }).then(() => window.close(), () => {
+          showStatus(t('statusErrorPrefix', 'Side panel unavailable'), true);
+        });
+      }
+    });
   });
   document.getElementById('add-sep-bar').addEventListener('click', () => addAtEnd('bar'));
   document.getElementById('add-sep-gap').addEventListener('click', () => addAtEnd('gap'));

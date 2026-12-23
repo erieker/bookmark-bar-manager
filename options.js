@@ -1,4 +1,4 @@
-// Bookmark Bar Manager - Options Page Script
+// Bookmark Bar Manager - Options & Side Panel Script
 // Author: Eugen Rieker
 // Version: 1.2.0
 
@@ -12,6 +12,32 @@ let searchQuery = '';
 let statusFilter = 'all';
 let activeDrag = null;
 let kbGrab = null;
+
+function t(key, ...subs) {
+  if (chrome.i18n && typeof chrome.i18n.getMessage === 'function') {
+    const msg = chrome.i18n.getMessage(key, subs.map(String));
+    if (msg) return msg;
+  }
+  return key;
+}
+
+function applyI18n() {
+  const uiLang = chrome.i18n && chrome.i18n.getUILanguage ? chrome.i18n.getUILanguage() : 'en';
+  document.documentElement.lang = uiLang.startsWith('de') ? 'de' : 'en';
+  document.title = t('optionsTitle');
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+  document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+    el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
+  });
+}
 
 function showStatus(msg, isError = false) {
   const el = document.getElementById('status-msg');
@@ -34,8 +60,8 @@ function sendMsg(payload) {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage(payload, (response) => {
       if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
-      else if (!response) reject(new Error('Keine Antwort von der Erweiterung'));
-      else if (!response.success) reject(new Error(response.error || 'Unbekannter Fehler'));
+      else if (!response) reject(new Error(t('statusNoResponse')));
+      else if (!response.success) reject(new Error(response.error || t('statusUnknownError')));
       else resolve(response.data);
     });
   });
@@ -45,7 +71,7 @@ function askConfirm(title, message, okLabel) {
   const dialog = document.getElementById('confirm-dialog');
   document.getElementById('confirm-title').textContent = title;
   document.getElementById('confirm-message').textContent = message;
-  document.getElementById('confirm-ok-btn').textContent = okLabel || 'Bestätigen';
+  document.getElementById('confirm-ok-btn').textContent = okLabel || t('dialogConfirm');
   return new Promise((resolve) => {
     const onClose = () => {
       dialog.removeEventListener('close', onClose);
@@ -61,7 +87,8 @@ function askConfirm(title, message, okLabel) {
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   if (bytes < 1024) return `${bytes} B`;
-  return `${(bytes / 1024).toFixed(1).replace('.', ',')} KB`;
+  const val = (bytes / 1024).toFixed(1);
+  return `${document.documentElement.lang === 'de' ? val.replace('.', ',') : val} KB`;
 }
 
 function isFiltered() {
@@ -72,11 +99,12 @@ function matchesFilter(bm) {
   if (statusFilter === 'hidden' && !bm.isHidden) return false;
   if (statusFilter === 'visible' && (bm.isHidden || bm.isMissingName || bm.isSeparator)) return false;
   if (statusFilter === 'missing' && !bm.isMissingName) return false;
+  if (statusFilter === 'folder' && !bm.isFolder) return false;
   if (statusFilter === 'separator' && !bm.isSeparator) return false;
 
   const q = searchQuery.trim().toLowerCase();
   if (!q) return true;
-  if (bm.isSeparator) return 'trenner separator linie leerraum'.includes(q);
+  if (bm.isSeparator) return 'trenner separator linie line leerraum space'.includes(q);
   const haystack = `${bm.originalTitle || ''} ${bm.title || ''} ${bm.url || ''}`.toLowerCase();
   return haystack.includes(q);
 }
@@ -117,6 +145,25 @@ function faviconUrl(pageUrl) {
   return u.toString();
 }
 
+function makeFolderSvg() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.color = 'var(--text-muted)';
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z');
+  svg.appendChild(path);
+  return svg;
+}
+
 function hostOf(url) {
   try { return new URL(url).hostname; } catch (_) { return ''; }
 }
@@ -139,7 +186,7 @@ async function loadBookmarks({ silent = false } = {}) {
   const container = document.getElementById('bars-container');
   if (!silent) {
     container.replaceChildren(
-      makeCard('Bookmarks Leiste', null, false, [messageBox('Lade Bookmarks…', false)])
+      makeCard(t('defaultBarTitle'), null, false, [messageBox(t('loadingBookmarks'), false)])
     );
   }
   try {
@@ -150,7 +197,7 @@ async function loadBookmarks({ silent = false } = {}) {
     renderBars();
   } catch (e) {
     container.replaceChildren(
-      makeCard('Bookmarks Leiste', null, false, [messageBox('Fehler: ' + e.message, true)])
+      makeCard(t('defaultBarTitle'), null, false, [messageBox(t('statusErrorPrefix', e.message), true)])
     );
   }
 }
@@ -175,8 +222,8 @@ function makeAddRow(barId, position, alwaysVisible = false) {
   const addBarBtn = document.createElement('button');
   addBarBtn.type = 'button';
   addBarBtn.className = 'btn btn-sep-bar';
-  addBarBtn.textContent = '+ Linie';
-  addBarBtn.title = position === 0 ? 'Linie ganz oben einfügen' : `Linie nach Position ${position} einfügen`;
+  addBarBtn.textContent = t('addLine');
+  addBarBtn.title = position === 0 ? t('addLineTopTitle') : t('addLineAfterTitle', position);
   addBarBtn.dataset.action = 'addSeparator';
   addBarBtn.dataset.barId = barId;
   addBarBtn.dataset.index = String(position);
@@ -185,8 +232,8 @@ function makeAddRow(barId, position, alwaysVisible = false) {
   const addGapBtn = document.createElement('button');
   addGapBtn.type = 'button';
   addGapBtn.className = 'btn btn-sep-gap';
-  addGapBtn.textContent = '+ Leerraum';
-  addGapBtn.title = position === 0 ? 'Leerraum ganz oben einfügen' : `Leerraum nach Position ${position} einfügen`;
+  addGapBtn.textContent = t('addGap');
+  addGapBtn.title = position === 0 ? t('addGapTopTitle') : t('addGapAfterTitle', position);
   addGapBtn.dataset.action = 'addSeparator';
   addGapBtn.dataset.barId = barId;
   addGapBtn.dataset.index = String(position);
@@ -204,13 +251,8 @@ function makeDragHandle(itemLabel, canDrag) {
   handle.textContent = '⋮⋮';
   handle.disabled = !canDrag;
   handle.setAttribute('aria-pressed', 'false');
-  handle.setAttribute(
-    'aria-label',
-    `${itemLabel} verschieben (Ziehen oder Leertaste + Pfeiltasten)`
-  );
-  handle.title = canDrag
-    ? 'Ziehen zum Umsortieren (oder Leertaste + ↑/↓)'
-    : 'Filter leeren, um die Reihenfolge zu ändern';
+  handle.setAttribute('aria-label', t('dragAria', itemLabel));
+  handle.title = canDrag ? t('dragTitle') : t('dragDisabledTitle');
   return handle;
 }
 
@@ -221,7 +263,7 @@ function makeSeparatorRow(bm, barId, index, canDrag) {
   li.dataset.barId = barId;
   li.dataset.index = String(index);
 
-  const typeLabel = bm.separatorType === 'bar' ? 'Vertikale Linie' : 'Leerraum-Trenner';
+  const typeLabel = bm.separatorType === 'bar' ? t('sepTypeBar') : t('sepTypeGap');
   li.appendChild(makeDragHandle(typeLabel, canDrag));
 
   const preview = document.createElement('span');
@@ -234,7 +276,7 @@ function makeSeparatorRow(bm, barId, index, canDrag) {
 
   const labelEl = document.createElement('span');
   labelEl.className = 'separator-label';
-  labelEl.textContent = 'Trenner';
+  labelEl.textContent = t('sepLabel');
 
   const badgeEl = document.createElement('span');
   badgeEl.className = 'separator-type-badge';
@@ -246,14 +288,14 @@ function makeSeparatorRow(bm, barId, index, canDrag) {
   if (bm.isOutdated) {
     const oldBadge = document.createElement('span');
     oldBadge.className = 'separator-outdated-badge';
-    oldBadge.textContent = 'Veraltet';
-    oldBadge.title = 'Nutzt noch eine alte Extension-URL statt der iconfreien Trenner-Seite';
+    oldBadge.textContent = t('sepOutdatedBadge');
+    oldBadge.title = t('sepOutdatedTitle');
     actionsEl.appendChild(oldBadge);
   }
   const removeBtn = document.createElement('button');
   removeBtn.type = 'button';
   removeBtn.className = 'btn btn-remove';
-  removeBtn.textContent = 'Entfernen';
+  removeBtn.textContent = t('removeBtn');
   removeBtn.dataset.action = 'removeSeparator';
   removeBtn.dataset.id = bm.id;
   actionsEl.appendChild(removeBtn);
@@ -270,8 +312,8 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
   li.dataset.index = String(index);
 
   const displayName = bm.isFolder
-    ? (bm.title || '(Ordner ohne Name)')
-    : (bm.originalTitle || '(kein Name)');
+    ? (bm.originalTitle || bm.title || t('folderUnnamed'))
+    : (bm.originalTitle || t('bookmarkUnnamed'));
   li.appendChild(makeDragHandle(displayName, canDrag));
 
   const frame = document.createElement('span');
@@ -288,9 +330,7 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
     img.src = faviconUrl(bm.url);
     frame.appendChild(img);
   } else {
-    const ph = document.createElement('span');
-    ph.className = 'favicon-placeholder';
-    frame.appendChild(ph);
+    frame.appendChild(makeFolderSvg());
   }
   li.appendChild(frame);
 
@@ -300,17 +340,22 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
   const nameEl = document.createElement('span');
   nameEl.className = 'bookmark-name' + ((bm.isHidden || bm.isMissingName) ? ' hidden-label' : '');
   nameEl.title = displayName;
-  nameEl.textContent = (bm.isHidden ? '(versteckt) ' : '') + displayName;
+  nameEl.textContent = (bm.isHidden ? t('hiddenPrefix') : '') + displayName;
   textWrap.appendChild(nameEl);
 
-  const metaText = bm.isFolder ? 'Ordner' : hostOf(bm.url);
-  const metaExtra = bm.fromLegacy
-    ? ' · aus alter Sicherung, bitte Namen prüfen'
-    : (bm.isMissingName ? ' · ohne gesicherten Namen (z. B. nach Neuinstallation)' : '');
-  if (metaText || metaExtra) {
+  const metaParts = [];
+  if (bm.isFolder) {
+    metaParts.push(bm.isHidden ? t('metaFolderLocal') : t('metaFolder'));
+  } else {
+    const host = hostOf(bm.url);
+    if (host) metaParts.push(host);
+  }
+  if (bm.fromLegacy) metaParts.push(t('metaLegacy'));
+  else if (bm.isMissingName) metaParts.push(t('metaMissing'));
+  if (metaParts.length > 0) {
     const metaEl = document.createElement('span');
     metaEl.className = 'bookmark-meta';
-    metaEl.textContent = metaText + metaExtra;
+    metaEl.textContent = metaParts.join(' · ');
     textWrap.appendChild(metaEl);
   }
   li.appendChild(textWrap);
@@ -318,35 +363,35 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
   const actionsEl = document.createElement('div');
   actionsEl.className = 'actions';
 
-  if (!bm.isFolder && bm.isMissingName) {
+  if (bm.isMissingName) {
     const missingBadge = document.createElement('span');
     missingBadge.className = 'missing-name-label';
-    missingBadge.textContent = 'Kein Name';
+    missingBadge.textContent = t('missingBadge');
 
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'btn btn-neutral';
-    editBtn.textContent = 'Name setzen';
+    editBtn.textContent = t('setNameBtn');
     editBtn.dataset.action = 'openNameEditor';
     editBtn.dataset.id = bm.id;
-    editBtn.dataset.host = hostOf(bm.url);
+    editBtn.dataset.host = bm.isFolder ? t('metaFolder') : hostOf(bm.url);
 
     actionsEl.append(missingBadge, editBtn);
-  } else if (!bm.isFolder) {
+  } else {
     const toggleLabelEl = document.createElement('span');
     toggleLabelEl.className = 'toggle-label';
-    toggleLabelEl.textContent = bm.isHidden ? 'Text aus' : 'Text an';
+    toggleLabelEl.textContent = bm.isHidden ? t('toggleOff') : t('toggleOn');
 
     const label = document.createElement('label');
     label.className = 'toggle';
-    label.title = bm.isHidden ? 'Text einblenden' : 'Text ausblenden';
+    label.title = bm.isHidden ? t('toggleShowTitle') : t('toggleHideTitle');
 
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.checked = !bm.isHidden;
     checkbox.dataset.action = 'toggleText';
     checkbox.dataset.id = bm.id;
-    checkbox.setAttribute('aria-label', `${displayName}: Text ${bm.isHidden ? 'einblenden' : 'ausblenden'}`);
+    checkbox.setAttribute('aria-label', bm.isHidden ? t('toggleAriaShow', displayName) : t('toggleAriaHide', displayName));
 
     const slider = document.createElement('span');
     slider.className = 'toggle-slider';
@@ -362,7 +407,7 @@ function renderBars() {
   const container = document.getElementById('bars-container');
   if (!barGroups.length) {
     container.replaceChildren(
-      makeCard('Bookmarks Leiste', null, false, [messageBox('Keine Bookmarks in der Leiste gefunden.', false)])
+      makeCard(t('defaultBarTitle'), null, false, [messageBox(t('emptyBar'), false)])
     );
     return;
   }
@@ -380,11 +425,11 @@ function renderBars() {
     const banner = document.createElement('div');
     banner.className = 'repair-banner';
     const text = document.createElement('span');
-    text.textContent = `${outdatedCount} veraltete${outdatedCount === 1 ? 'r' : ''} Trenner gefunden (alte Extension-URL). Mit „Alle reparieren“ werden sie auf iconfreie Trenner umgestellt.`;
+    text.textContent = t('outdatedBanner', outdatedCount);
     const repairBtn = document.createElement('button');
     repairBtn.type = 'button';
     repairBtn.className = 'btn btn-repair';
-    repairBtn.textContent = 'Alle reparieren';
+    repairBtn.textContent = t('repairAllBtn');
     repairBtn.dataset.action = 'repairSeparators';
     banner.append(text, repairBtn);
     topNodes.push(banner);
@@ -394,11 +439,11 @@ function renderBars() {
     const orphanBanner = document.createElement('div');
     orphanBanner.className = 'repair-banner';
     const text = document.createElement('span');
-    text.textContent = `${storageInfo.orphanCount} verwaiste Sicherung${storageInfo.orphanCount === 1 ? '' : 'en'} gefunden (Lesezeichen nicht mehr vorhanden).`;
+    text.textContent = t('orphanBanner', storageInfo.orphanCount);
     const cleanBtn = document.createElement('button');
     cleanBtn.type = 'button';
     cleanBtn.className = 'btn btn-neutral';
-    cleanBtn.textContent = 'Aufräumen';
+    cleanBtn.textContent = t('cleanupBtn');
     cleanBtn.dataset.action = 'cleanupOrphans';
     orphanBanner.append(text, cleanBtn);
     topNodes.push(orphanBanner);
@@ -406,17 +451,14 @@ function renderBars() {
 
   const cards = barGroups.map((bar) => {
     const badgeText = !showBarBadges ? null
-      : (bar.syncing === true ? 'Google-Konto' : (bar.syncing === false ? 'Lokal (dieses Gerät)' : null));
+      : (bar.syncing === true ? t('badgeAccount') : (bar.syncing === false ? t('badgeLocal') : null));
     const isLocalBadge = bar.syncing === false;
 
     const visibleItems = filtered ? bar.items.filter(matchesFilter) : bar.items;
     const bodyNodes = [];
 
     if (!visibleItems.length) {
-      const msg = filtered
-        ? 'Keine Treffer für den aktuellen Filter.'
-        : (showBarBadges ? 'Keine Bookmarks in dieser Leiste.' : 'Keine Bookmarks in der Leiste gefunden.');
-      bodyNodes.push(messageBox(msg, false));
+      bodyNodes.push(messageBox(filtered ? t('emptyFilter') : t('emptyBar'), false));
       if (!filtered) {
         const ul = document.createElement('ul');
         ul.className = 'bookmark-list';
@@ -439,7 +481,7 @@ function renderBars() {
       bodyNodes.push(ul);
     }
 
-    return makeCard(bar.title || 'Bookmarks Leiste', badgeText, isLocalBadge, bodyNodes);
+    return makeCard(bar.title || t('defaultBarTitle'), badgeText, isLocalBadge, bodyNodes);
   });
 
   container.replaceChildren(...topNodes, ...cards);
@@ -457,7 +499,7 @@ async function runAction(fn) {
   try {
     await fn();
   } catch (err) {
-    showStatus('Fehler: ' + err.message, true);
+    showStatus(t('statusErrorPrefix', err.message), true);
   } finally {
     busy = false;
     await loadBookmarks({ silent: true });
@@ -476,19 +518,19 @@ function openInlineNameEditor(actionsEl, bookmarkId, host) {
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'inline-name-input';
-  input.placeholder = host || 'Lesezeichen-Name';
+  input.placeholder = host || t('namePlaceholder');
   input.required = true;
   input.maxLength = 200;
 
   const saveBtn = document.createElement('button');
   saveBtn.type = 'submit';
   saveBtn.className = 'btn btn-primary';
-  saveBtn.textContent = 'Speichern';
+  saveBtn.textContent = t('saveBtn');
 
   const cancelBtn = document.createElement('button');
   cancelBtn.type = 'button';
   cancelBtn.className = 'btn btn-neutral';
-  cancelBtn.textContent = 'Abbrechen';
+  cancelBtn.textContent = t('dialogCancel');
   cancelBtn.dataset.action = 'cancelNameEditor';
 
   form.append(input, saveBtn, cancelBtn);
@@ -543,11 +585,11 @@ function finishDrag(commit) {
     runAction(async () => {
       await sendMsg({ action: 'moveBookmark', bookmarkId: d.itemId, targetIndex: d.dropSlot });
       const shownPos = d.dropSlot > d.oldIndex ? d.dropSlot : d.dropSlot + 1;
-      showStatus(`Auf Position ${shownPos} verschoben`);
-      announce(`Auf Position ${shownPos} verschoben`);
+      showStatus(t('movedToPos', shownPos));
+      announce(t('movedToPos', shownPos));
     });
   } else if (!commit) {
-    announce('Verschieben abgebrochen');
+    announce(t('dragCancelled'));
   }
 }
 
@@ -630,7 +672,7 @@ function onHandlePointerDown(e) {
   document.addEventListener('keydown', onDragKey);
 }
 
-// ---------- Keyboard reordering (Space/Enter grab, Arrows move, Esc cancel) ----------
+// ---------- Keyboard reordering ----------
 
 function clearKbGrab(restoreFocus = false) {
   if (!kbGrab) return;
@@ -654,7 +696,7 @@ function onHandleKeyDown(e) {
       kbGrab = { handle, item, itemId: item.dataset.itemId };
       handle.setAttribute('aria-pressed', 'true');
       item.classList.add('is-lifted');
-      announce('Eintrag gegriffen. Pfeiltasten hoch/runter zum Verschieben, Leertaste zum Ablegen, Escape zum Abbrechen.');
+      announce(t('dragGrabbed'));
     }
     return;
   }
@@ -664,7 +706,7 @@ function onHandleKeyDown(e) {
   if (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape') {
     e.preventDefault();
     clearKbGrab(true);
-    announce(e.key === 'Escape' ? 'Verschieben beendet' : 'Eintrag abgelegt');
+    announce(e.key === 'Escape' ? t('dragCancelled') : t('dragDropped'));
     return;
   }
 
@@ -682,7 +724,7 @@ function onHandleKeyDown(e) {
   runAction(async () => {
     await sendMsg({ action: 'moveBookmark', bookmarkId: movedId, targetIndex: targetSlot });
     const newPos = e.key === 'ArrowUp' ? oldIndex : oldIndex + 2;
-    announce(`Verschoben auf Position ${newPos}`);
+    announce(t('movedToPos', newPos));
   }).then(() => {
     const newHandle = document.querySelector(`.bookmark-item[data-item-id="${movedId}"] .drag-handle`);
     if (newHandle) {
@@ -708,16 +750,17 @@ async function handleExport() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showStatus(`Backup exportiert (${data.entries.length} Einträge)`);
+    const total = data.entries.length + (Array.isArray(data.folders) ? data.folders.length : 0);
+    showStatus(t('statusBackupExported', total));
   } catch (err) {
-    showStatus('Fehler: ' + err.message, true);
+    showStatus(t('statusErrorPrefix', err.message), true);
   }
 }
 
 async function handleImportFile(file) {
   if (!file) return;
   if (file.size > 1024 * 1024) {
-    showStatus('Fehler: Backup-Datei ist zu groß (max. 1 MB)', true);
+    showStatus(t('statusErrorPrefix', t('statusBackupTooLarge')), true);
     return;
   }
   try {
@@ -725,13 +768,13 @@ async function handleImportFile(file) {
     const payload = JSON.parse(text);
     runAction(async () => {
       const res = await sendMsg({ action: 'importBackup', payload });
-      const parts = [`${res.imported} importiert`];
-      if (res.skipped > 0) parts.push(`${res.skipped} bereits vorhanden`);
-      if (res.invalid > 0) parts.push(`${res.invalid} ungültig übersprungen`);
-      showStatus('Backup: ' + parts.join(', '));
+      const parts = [t('statusImported', res.imported)];
+      if (res.skipped > 0) parts.push(t('statusSkipped', res.skipped));
+      if (res.invalid > 0) parts.push(t('statusInvalid', res.invalid));
+      showStatus(t('statusBackupSummary', parts.join(', ')));
     });
   } catch (err) {
-    showStatus('Fehler: Backup konnte nicht gelesen werden (' + err.message + ')', true);
+    showStatus(t('statusErrorPrefix', t('statusBackupReadError', err.message)), true);
   }
 }
 
@@ -749,7 +792,7 @@ function handleClick(e) {
   } else if (action === 'removeSeparator') {
     runAction(async () => {
       await sendMsg({ action: 'removeSeparator', bookmarkId: btn.dataset.id });
-      showStatus('Trenner entfernt');
+      showStatus(t('statusSeparatorRemoved'));
     });
   } else if (action === 'addSeparator') {
     runAction(async () => {
@@ -757,19 +800,19 @@ function handleClick(e) {
       const sepType = btn.dataset.sepType;
       const barId = btn.dataset.barId;
       await sendMsg({ action: 'addSeparator', barId, afterIndex, separatorType: sepType });
-      showStatus(sepType === 'bar' ? 'Linie eingefügt' : 'Leerraum eingefügt');
+      showStatus(sepType === 'bar' ? t('statusLineAdded') : t('statusGapAdded'));
     });
   } else if (action === 'repairSeparators') {
     runAction(async () => {
       const res = await sendMsg({ action: 'repairSeparators' });
       const count = (res && res.repaired) || 0;
-      showStatus(count === 1 ? '1 Trenner repariert' : `${count} Trenner repariert`);
+      showStatus(count === 1 ? t('statusRepairedOne') : t('statusRepairedMany', count));
     });
   } else if (action === 'cleanupOrphans') {
     runAction(async () => {
       const res = await sendMsg({ action: 'cleanupOrphans' });
       const count = (res && res.removed) || 0;
-      showStatus(count === 1 ? '1 verwaiste Sicherung entfernt' : `${count} verwaiste Sicherungen entfernt`);
+      showStatus(count === 1 ? t('statusCleanedOne') : t('statusCleanedMany', count));
     });
   }
 }
@@ -781,13 +824,13 @@ function handleSubmit(e) {
   const input = form.querySelector('.inline-name-input');
   const title = input ? input.value.trim() : '';
   if (!title) {
-    showStatus('Fehler: Name darf nicht leer sein', true);
+    showStatus(t('statusErrorPrefix', t('statusNameEmpty')), true);
     return;
   }
   const bookmarkId = form.dataset.id;
   runAction(async () => {
     await sendMsg({ action: 'setTitle', bookmarkId, title });
-    showStatus('Name gespeichert');
+    showStatus(t('statusNameSaved'));
   });
 }
 
@@ -799,15 +842,16 @@ function handleChange(e) {
   runAction(async () => {
     if (showText) {
       await sendMsg({ action: 'showText', bookmarkId });
-      showStatus('Text wiederhergestellt');
+      showStatus(t('statusTextRestored'));
     } else {
       await sendMsg({ action: 'hideText', bookmarkId });
-      showStatus('Text ausgeblendet');
+      showStatus(t('statusTextHidden'));
     }
   });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  applyI18n();
   const versionEl = document.getElementById('version');
   if (versionEl) versionEl.textContent = 'v' + chrome.runtime.getManifest().version;
 
@@ -832,28 +876,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('hide-all-btn').addEventListener('click', async () => {
     const ok = await askConfirm(
-      'Alle Texte ausblenden?',
-      'Alle sichtbaren Lesezeichen in deinen Leisten werden auf Icon-only gestellt. Die originalen Namen werden vorher gesichert.',
-      'Alle ausblenden'
+      t('confirmHideAllTitle'),
+      t('confirmHideAllMsg'),
+      t('hideAllBtn')
     );
     if (!ok) return;
     runAction(async () => {
       const res = await sendMsg({ action: 'hideAllText' });
-      const msg = `${res.hidden} ausgeblendet` + (res.failed ? `, ${res.failed} fehlgeschlagen` : '');
+      const msg = t('statusHideAllDone', res.hidden) + (res.failed ? t('statusFailedSuffix', res.failed) : '');
       showStatus(msg, res.failed > 0 && res.hidden === 0);
     });
   });
 
   document.getElementById('show-all-btn').addEventListener('click', async () => {
     const ok = await askConfirm(
-      'Alle Texte einblenden?',
-      'Alle ausgeblendeten Lesezeichen mit gesichertem Namen werden wiederhergestellt. Das empfiehlt sich besonders vor einer Deinstallation.',
-      'Alle einblenden'
+      t('confirmShowAllTitle'),
+      t('confirmShowAllMsg'),
+      t('showAllBtn')
     );
     if (!ok) return;
     runAction(async () => {
       const res = await sendMsg({ action: 'showAllText' });
-      const msg = `${res.restored} wiederhergestellt` + (res.failed ? `, ${res.failed} fehlgeschlagen` : '');
+      const msg = t('statusShowAllDone', res.restored) + (res.failed ? t('statusFailedSuffix', res.failed) : '');
       showStatus(msg, res.failed > 0 && res.restored === 0);
     });
   });

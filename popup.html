@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -225,6 +225,15 @@
       color: var(--danger);
       background: var(--danger-soft);
     }
+
+    .shortcut-hint {
+      padding: 6px 14px 10px;
+      font-size: 10.5px;
+      color: var(--faint);
+      text-align: center;
+      line-height: 1.35;
+      border-top: 1px solid var(--border);
+    }
   </style>
 </head>
 <body>
@@ -241,24 +250,31 @@
       <span class="menu-chip">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
       </span>
-      <span>Einstellungen öffnen</span>
+      <span data-i18n="popupOpenOptions">Open settings</span>
+    </button>
+
+    <button type="button" class="menu-item" id="open-sidepanel">
+      <span class="menu-chip">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+      </span>
+      <span data-i18n="popupOpenSidePanel">Open side panel</span>
     </button>
 
     <div class="divider"></div>
 
     <div id="bar-picker" class="bar-picker">
-      <label for="bar-select">Ziel-Leiste</label>
+      <label for="bar-select" data-i18n="popupTargetBar">Target bar</label>
       <select id="bar-select"></select>
     </div>
 
     <button type="button" class="menu-item" id="add-sep-bar">
       <span class="menu-chip"><span class="preview-line" aria-hidden="true"></span></span>
-      <span>Linie am Ende einfügen</span>
+      <span data-i18n="popupAddBar">Add line at end</span>
     </button>
 
     <button type="button" class="menu-item" id="add-sep-gap">
       <span class="menu-chip"><span class="preview-gap" aria-hidden="true"></span></span>
-      <span>Leerraum am Ende einfügen</span>
+      <span data-i18n="popupAddGap">Add space at end</span>
     </button>
 
     <div class="divider"></div>
@@ -267,9 +283,11 @@
       <span class="menu-chip">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
       </span>
-      <span>Alle Texte einblenden</span>
+      <span data-i18n="popupRestoreAll">Show all names</span>
     </button>
   </div>
+
+  <div class="shortcut-hint" data-i18n="popupShortcutsHint">Shortcuts configurable under chrome://extensions/shortcuts</div>
 
   <script src="popup.js"></script>
 </body>

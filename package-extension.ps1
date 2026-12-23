@@ -50,6 +50,16 @@ try {
     Copy-Item -LiteralPath $srcIcon -Destination (Join-Path $iconsDest $icon)
   }
 
+  foreach ($lang in @('en', 'de')) {
+    $srcMsg = Join-Path (Join-Path (Join-Path $root '_locales') $lang) 'messages.json'
+    if (-not (Test-Path -LiteralPath $srcMsg)) {
+      throw "Missing required locale file: _locales/$lang/messages.json"
+    }
+    $destLangDir = Join-Path (Join-Path $staging '_locales') $lang
+    New-Item -ItemType Directory -Path $destLangDir | Out-Null
+    Copy-Item -LiteralPath $srcMsg -Destination (Join-Path $destLangDir 'messages.json')
+  }
+
   Add-Type -AssemblyName System.IO.Compression
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   $zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)

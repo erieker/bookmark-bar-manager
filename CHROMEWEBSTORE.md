@@ -14,16 +14,17 @@ Hide bookmark names per item, add separators, reorder items, and back up or sync
 Turn your Chrome bookmarks bar into a clean, compact icon bar while keeping every original bookmark name safely backed up.
 
 FEATURES
-• Hide or restore names per bookmark — turn individual bookmarks into compact icon-only shortcuts without losing their original titles
-• Visual separators — insert vertical line or blank spacing separators anywhere in your bookmarks bar or at the end from the toolbar popup
-• Reorder with drag and drop or keyboard — organize bookmarks, folders, and separators right from the settings page
+• Hide or restore names per bookmark or folder — turn individual bookmarks and folders into compact icon-only shortcuts without losing their original titles
+• Visual separators — insert vertical line or blank spacing separators anywhere in your bookmarks bar, from the popup, or via keyboard shortcuts
+• Side panel support — manage your bookmarks bar side-by-side next to any webpage
+• Reorder with drag and drop or keyboard — organize bookmarks, folders, and separators right from the settings page or side panel
 • Supports both account and local bookmarks bars — manage synced Google account bookmarks and device-only bookmarks separately in one place
 • Safe duplicate handling — hide multiple bookmarks that share the same web address, even with different names
-• Search and status filters — quickly find items by name, domain, hidden state, missing names, or separators
+• Search and status filters — quickly find items by name, domain, hidden state, missing names, folders, or separators
 • Bulk restore and hide — show or hide all bookmark names in one click (with a confirmation step)
-• JSON backup export and import — save a local copy of all backed-up names before uninstalling or switching browsers
-• Cleanup and recovery tools — detect unused backups, restore missing bookmark names inline, and repair outdated separators
-• Automatic light and dark theme — follows your system appearance seamlessly
+• JSON backup export and import — save a local copy of all backed-up bookmark and folder names before uninstalling or switching browsers
+• Cleanup and recovery tools — detect unused backups, restore missing names inline, and repair outdated separators
+• Automatic English/German language and light/dark theme — adapts seamlessly to your browser settings
 
 HOW TO USE
 1. Click the Bookmark Bar Manager icon in the toolbar to quickly add a separator at the end, restore all hidden names, or open Settings.
@@ -36,8 +37,9 @@ Bookmark Bar Manager has no external servers, no ads, no analytics, and no track
 
 PERMISSIONS
 • Bookmarks — lets the extension read, hide, restore, reorder, and add separators directly inside your bookmarks bars.
-• Storage — saves your original bookmark names so they can be restored anytime and synced across your own devices.
-• Favicons — displays existing website icons inside the settings page so you can recognize icon-only bookmarks at a glance.
+• Storage — saves your original bookmark names so they can be restored anytime and synced across your own devices (folder names stay local on this device).
+• Favicons — displays existing website icons inside the settings page and side panel so you can recognize icon-only bookmarks at a glance.
+• Side Panel — lets you open the manager alongside your current webpage.
 
 SUPPORT
 Questions, bugs, or feedback? Open an issue at https://github.com/erieker/bookmark-bar-manager/issues.
@@ -51,7 +53,7 @@ Productivity
 Lets users hide and restore individual bookmark names on the Chrome bookmarks bar while organizing items with visual separators.
 
 **Primary Language** [REQUIRED]
-English (UI in German — consider adding English `_locales` if targeting an international audience)
+English (localized in English & German via `_locales/en` and `_locales/de`)
 
 ## Graphics & Assets
 
@@ -76,7 +78,8 @@ English (UI in German — consider adding English `_locales` if targeting an int
 |------------|------|---------------|
 | `bookmarks` | permissions | Required to list bookmarks in the user's bookmarks bar(s) (both Google account-synced and local-only bars), clear/restore individual bookmark titles, reorder items, insert/remove separator bookmarks, and repair outdated separators. |
 | `storage` | permissions | Required to persist original bookmark titles so users can restore them later and sync them across their own devices via Chrome Sync (`chrome.storage.sync`), and to keep a small local per-device mapping and cache flag (`chrome.storage.local`). |
-| `favicon` | permissions | Required to display existing website favicons next to bookmarks on the extension's own settings page so users can visually identify icon-only bookmarks whose names are currently hidden. |
+| `favicon` | permissions | Required to display existing website favicons next to bookmarks on the extension's own settings page and side panel so users can visually identify icon-only bookmarks whose names are currently hidden. |
+| `sidePanel` | permissions | Required to let users open the Bookmark Bar Manager inside Chrome's native side panel alongside their active webpage (via the popup button or keyboard shortcut). |
 
 No `host_permissions`, `tabs`, `<all_urls>`, or content scripts are requested.
 
@@ -141,7 +144,7 @@ Eugen Rieker
 ### Known Issues / Limitations
 - **Separator hosting on GitHub Pages:** Separators point to `https://erieker.github.io/bookmark-bar-manager/bar.html` and `gap.html` (static, cookie-free, no tracking, hosted in `docs/` of the public repo). This prevents Chromium from rendering the extension manifest icon next to separators and ensures separators never break after reinstalls or Store ID changes.
 - **Uninstalling deletes Chrome Sync data for the extension:** Users are warned directly in the settings page and given both a one-click "Alle einblenden" restore action and JSON backup export/import.
-- **Single-language UI:** Current UI text is German; English store copy is provided above. If targeting global users, adding `_locales/de` and `_locales/en` is recommended for a future release.
+- **Localized UI:** Shipped in English (`default_locale: "en"`) and German via `_locales/`.
 - **Packaging:** Use `package-extension.ps1` so `CHROMEWEBSTORE.md`, `PRIVACY.md`, `package-extension.ps1`, and `dist/` are excluded from the upload ZIP.
 
 ### Rejection History
