@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <title></title>
-  <link rel="icon" type="image/png" sizes="16x16" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAEklEQVR4nGNgGAWjYBSMAggAAAQQAAFVN1rQAAAAAElFTkSuQmCC">
-  <link rel="shortcut icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAEklEQVR4nGNgGAWjYBSMAggAAAQQAAFVN1rQAAAAAElFTkSuQmCC">
+  <link rel="icon" type="image/png" sizes="16x16" href="./gap-16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="./gap-32.png">
+  <link rel="shortcut icon" type="image/png" href="./gap-16.png">
   <style>html,body{margin:0;padding:0;background:transparent;}</style>
   <script>
     window.addEventListener('load', () => {
-      setTimeout(() => {
-        if (window.history.length <= 1) window.close();
-        else window.history.back();
-      }, 250);
+      if (window.history.length > 1) {
+        setTimeout(() => window.history.back(), 200);
+      }
     }, { once: true });
   </script>
 </head>

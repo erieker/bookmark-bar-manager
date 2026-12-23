@@ -18,8 +18,8 @@ const ENTRY_PREFIX = 'bbm_t_';
 const LEGACY_KEY = 'bbm_hidden_titles';
 const LOCAL_TITLES_KEY = 'bbm_local_titles';
 const SEP_CACHED_KEYS = {
-  bar: 'bbm_sep_cached_bar_v1',
-  gap: 'bbm_sep_cached_gap_v1'
+  bar: 'bbm_sep_cached_bar_v2',
+  gap: 'bbm_sep_cached_gap_v2'
 };
 const MAX_COLLISION_SLOTS = 15;
 const SYNC_QUOTA_BYTES = 102400;
@@ -321,11 +321,28 @@ async function warmSeparatorFavicon(type) {
   const data = await local.get(flagKey);
   if (data[flagKey]) return;
   try {
-    await call(chrome.tabs.create.bind(chrome.tabs), {
+    const tab = await call(chrome.tabs.create.bind(chrome.tabs), {
       url: HOSTED_SEPARATOR_URLS[type],
       active: false
     });
     await local.set({ [flagKey]: true });
+    if (tab && typeof tab.id === 'number' && chrome.tabs && chrome.tabs.onUpdated && chrome.tabs.remove) {
+      let closed = false;
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+        clearTimeout(fallbackTimer);
+        chrome.tabs.remove(tab.id, () => { void chrome.runtime.lastError; });
+      };
+      const onUpdated = (tabId, changeInfo) => {
+        if (tabId === tab.id && changeInfo.status === 'complete') {
+          setTimeout(cleanup, 700);
+        }
+      };
+      chrome.tabs.onUpdated.addListener(onUpdated);
+      const fallbackTimer = setTimeout(cleanup, 6000);
+    }
   } catch (_) {
     // Non-fatal: separator still works; Chrome caches its favicon once visited.
   }
