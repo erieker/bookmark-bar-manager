@@ -695,13 +695,180 @@
       background: var(--text-faint);
     }
 
+    .sep-preview-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--text-faint);
+    }
+
     .sep-preview-gap {
-      width: 18px;
+      width: 14px;
       height: 10px;
       border-radius: 3px;
       border: 1px dashed var(--text-faint);
-      opacity: 0.6;
+      opacity: 0.65;
     }
+
+    .sep-preview-wide {
+      width: 24px;
+      height: 10px;
+      border-radius: 3px;
+      border: 1px dashed var(--text-faint);
+      opacity: 0.65;
+    }
+
+    /* ---------- Live Bar Preview ---------- */
+
+    .preview-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      padding: 12px 16px 14px;
+      margin-bottom: 18px;
+    }
+
+    .preview-header {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-faint);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .preview-bar-wrap + .preview-bar-wrap {
+      margin-top: 8px;
+    }
+
+    .preview-bar-label {
+      font-size: 10.5px;
+      color: var(--text-faint);
+      margin-bottom: 4px;
+    }
+
+    .preview-strip {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: var(--input-bg);
+      border: 1px solid var(--border-subtle);
+      overflow-x: auto;
+      min-height: 36px;
+    }
+
+    .preview-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.12s;
+    }
+
+    .preview-chip:hover { background: var(--neutral-btn); }
+    .preview-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .preview-chip img { width: 15px; height: 15px; border-radius: 2px; }
+    .preview-chip svg { width: 15px; height: 15px; color: var(--text-muted); }
+    .preview-chip .preview-chip-label { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+
+    .preview-sep-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      padding: 4px 3px;
+      border-radius: 5px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .preview-sep-btn:hover { background: var(--neutral-btn); }
+    .preview-sep-line { width: 1.5px; height: 14px; border-radius: 1px; background: var(--text-faint); opacity: 0.75; }
+    .preview-sep-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--text-faint); opacity: 0.85; }
+    .preview-sep-gap { width: 14px; height: 14px; }
+    .preview-sep-wide { width: 28px; height: 14px; }
+    .preview-empty { font-size: 12px; color: var(--text-faint); padding: 0 4px; }
+
+    .bookmark-item.is-highlight {
+      background: var(--accent-soft);
+      outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+      outline-offset: -2px;
+    }
+
+    .dup-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--neutral-btn);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 1px 6px;
+      flex-shrink: 0;
+    }
+
+    .btn-icon-edit {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-faint);
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: inline-grid;
+      place-items: center;
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 0.12s, background 0.12s, color 0.12s;
+    }
+
+    .btn-icon-edit svg { width: 14px; height: 14px; }
+    .bookmark-item:is(:hover, :focus-within) .btn-icon-edit { opacity: 1; }
+    .btn-icon-edit:is(:hover, :focus-visible) {
+      background: var(--neutral-btn);
+      color: var(--text);
+      outline: none;
+    }
+    .btn-icon-edit:focus-visible { outline: 2px solid var(--accent); opacity: 1; }
+
+    @media (hover: none) {
+      .btn-icon-edit { opacity: 0.7; }
+    }
+
+    .inline-editor-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    .suggest-chip {
+      appearance: none;
+      border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .suggest-chip:hover { background: var(--accent-soft-hover); }
 
     .separator-label {
       font-size: 12.5px;
@@ -758,6 +925,8 @@
       position: relative;
       z-index: 1;
       display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
       align-items: center;
       gap: 6px;
       padding: 0 8px;
@@ -769,7 +938,9 @@
 
     .add-sep-area:is(:hover, :focus-within),
     .add-sep-area.always-visible {
-      height: 30px;
+      min-height: 30px;
+      height: auto;
+      padding: 3px 0;
     }
 
     .add-sep-area:is(:hover, :focus-within)::before {
@@ -927,9 +1098,12 @@
       position: fixed;
       bottom: 24px;
       right: 24px;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
       background: var(--toast-bg);
       color: #fff;
-      padding: 10px 18px;
+      padding: 10px 16px;
       border-radius: 10px;
       font-size: 13px;
       font-weight: 500;
@@ -945,6 +1119,24 @@
       opacity: 1;
       transform: translateY(0);
     }
+
+    .status-msg.has-undo {
+      pointer-events: auto;
+    }
+
+    .status-undo-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .status-undo-btn:hover { background: rgba(255, 255, 255, 0.24); }
 
     .status-msg.error {
       background: #c5221f;
@@ -1110,6 +1302,8 @@
         <span class="pref-hint" data-i18n="shortcutsToggleHint">Alt+Shift+B (line), Alt+Shift+G (space), Alt+Shift+M (side panel)</span>
       </div>
     </div>
+
+    <div id="preview-container"></div>
 
     <div id="bars-container">
       <div class="card">

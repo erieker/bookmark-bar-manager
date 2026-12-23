@@ -66,7 +66,7 @@
       <li><strong>Chrome Sync (<code>chrome.storage.sync</code>):</strong> URL und ursprünglicher Titel ausgeblendeter Lesezeichen werden über deinen Browser im Google-Konto-Sync gespeichert und zwischen deinen eigenen angemeldeten Chrome-Geräten synchronisiert. Die Übertragung erfolgt ausschließlich über Googles Chrome-Sync-Infrastruktur.</li>
       <li><strong>Lokaler Speicher (<code>chrome.storage.local</code>):</strong> Die gerätespezifische ID-Zuordnung und Cache-Flags bleiben ausschließlich lokal auf deinem Gerät.</li>
       <li><strong>Favicons (<code>favicon</code>-Berechtigung):</strong> Website-Symbole werden ausschließlich innerhalb der Einstellungsseite aus dem lokalen Favicon-Cache von Chrome geladen.</li>
-      <li><strong>Statische Trenner-Seiten:</strong> Neue Trenner verweisen auf die beiden statischen, trackingfreien HTML-Seiten <code>bar.html</code> und <code>gap.html</code> auf GitHub Pages, damit Chrome das passende Linien- bzw. Leerraum-Favicon ohne Erweiterungs-Icon anzeigt. Diese Seiten setzen keine Cookies, laden keine externen Ressourcen und erfassen keine Nutzerdaten.</li>
+      <li><strong>Statische Trenner-Seiten:</strong> Neue Trenner verweisen auf die statischen, trackingfreien HTML-Seiten <code>bar.html</code>, <code>dot.html</code>, <code>gap.html</code> und <code>wide.html</code> auf GitHub Pages, damit Chrome die passenden Trenner-Favicons ohne Erweiterungs-Icon anzeigt. Diese Seiten setzen keine Cookies, laden keine externen Ressourcen und erfassen keine Nutzerdaten.</li>
       <li><strong>Kein eigener Server:</strong> Die Erweiterung selbst baut keine Netzwerkverbindungen zu Servern des Entwicklers oder von Drittanbietern auf (<code>connect-src 'none'</code>).</li>
     </ul>
 
@@ -102,7 +102,7 @@
       <li><strong>Chrome Sync (<code>chrome.storage.sync</code>):</strong> URLs and original titles of hidden bookmarks are saved in your browser's Chrome Sync storage so they can be restored across your own signed-in Chrome devices, transmitted solely through Google's Chrome Sync infrastructure.</li>
       <li><strong>Local storage (<code>chrome.storage.local</code>):</strong> The per-device ID mapping and cache flags remain strictly on your device.</li>
       <li><strong>Favicons (<code>favicon</code> permission):</strong> Existing website icons are read directly from Chrome's local favicon cache to display them inside the settings page.</li>
-      <li><strong>Static separator pages:</strong> Separators point to two static, tracking-free HTML pages (<code>bar.html</code> and <code>gap.html</code>) hosted on GitHub Pages so Chrome renders clean separator favicons without showing the extension's icon. These pages set no cookies, load no external resources, and collect no data.</li>
+      <li><strong>Static separator pages:</strong> Separators point to four static, tracking-free HTML pages (<code>bar.html</code>, <code>dot.html</code>, <code>gap.html</code>, and <code>wide.html</code>) hosted on GitHub Pages so Chrome renders clean separator favicons without showing the extension's icon. These pages set no cookies, load no external resources, and collect no data.</li>
       <li><strong>No developer servers:</strong> The extension enforces <code>connect-src 'none'</code> and makes no API or tracking requests.</li>
     </ul>
 

@@ -15,7 +15,11 @@ Turn your Chrome bookmarks bar into a clean, compact icon bar while keeping ever
 
 FEATURES
 • Hide or restore names per bookmark or folder — turn individual bookmarks and folders into compact icon-only shortcuts without losing their original titles
-• Visual separators — insert vertical line or blank spacing separators anywhere in your bookmarks bar, from the popup, or via keyboard shortcuts
+• Visual separators — insert vertical line, dot, blank space, or wide space separators anywhere in your bookmarks bar, from the popup, or via opt-in keyboard shortcuts
+• Live bar preview — see how your bookmarks bar looks in Chrome at the top of Settings, and click any item to jump right to it
+• Quick inline renaming — shorten long titles or restore missing names with one-click domain suggestions
+• Duplicate indicator — highlights URLs that appear more than once across your bars
+• Undo toasts — quickly undo hiding, restoring, removing a separator, renaming, or reordering right from the notification
 • Side panel support — manage your bookmarks bar side-by-side next to any webpage
 • Reorder with drag and drop or keyboard — organize bookmarks, folders, and separators right from the settings page or side panel
 • Supports both account and local bookmarks bars — manage synced Google account bookmarks and device-only bookmarks separately in one place
@@ -142,7 +146,7 @@ Eugen Rieker
 ## Review Notes
 
 ### Known Issues / Limitations
-- **Separator hosting on GitHub Pages:** Separators point to `https://erieker.github.io/bookmark-bar-manager/bar.html` and `gap.html` (static, cookie-free, no tracking, hosted in `docs/` of the public repo). This prevents Chromium from rendering the extension manifest icon next to separators and ensures separators never break after reinstalls or Store ID changes.
+- **Separator hosting on GitHub Pages:** Separators point to `bar.html`, `dot.html`, `gap.html`, and `wide.html` at `https://erieker.github.io/bookmark-bar-manager/` (static, cookie-free, no tracking, hosted in `docs/` of the public repo). This prevents Chromium from rendering the extension manifest icon next to separators and ensures separators never break after reinstalls or Store ID changes.
 - **Uninstalling deletes Chrome Sync data for the extension:** Users are warned directly in the settings page and given both a one-click "Alle einblenden" restore action and JSON backup export/import.
 - **Localized UI:** Shipped in English (`default_locale: "en"`) and German via `_locales/`.
 - **Packaging:** Use `package-extension.ps1` so `CHROMEWEBSTORE.md`, `PRIVACY.md`, `package-extension.ps1`, and `dist/` are excluded from the upload ZIP.

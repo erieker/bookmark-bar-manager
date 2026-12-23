@@ -7,6 +7,8 @@ let storageInfo = null;
 let statusTimer = null;
 let reloadTimer = null;
 let liveTimer = null;
+let highlightTimer = null;
+let pendingUndo = null;
 let busy = false;
 let searchQuery = '';
 let statusFilter = 'all';
@@ -39,13 +41,39 @@ function applyI18n() {
   });
 }
 
-function showStatus(msg, isError = false) {
+function showStatus(msg, opts = false) {
+  const isError = typeof opts === 'boolean' ? opts : !!(opts && opts.isError);
+  const undoFn = (opts && typeof opts === 'object' && typeof opts.undo === 'function') ? opts.undo : null;
+  pendingUndo = undoFn;
+
   const el = document.getElementById('status-msg');
-  el.textContent = msg;
-  el.classList.toggle('error', !!isError);
+  const textSpan = document.createElement('span');
+  textSpan.textContent = msg;
+  const nodes = [textSpan];
+  if (undoFn) {
+    const undoBtn = document.createElement('button');
+    undoBtn.type = 'button';
+    undoBtn.className = 'status-undo-btn';
+    undoBtn.textContent = t('undoBtn');
+    undoBtn.addEventListener('click', () => {
+      const fn = pendingUndo;
+      pendingUndo = null;
+      el.classList.remove('show', 'has-undo');
+      clearTimeout(statusTimer);
+      if (fn) fn();
+    }, { once: true });
+    nodes.push(undoBtn);
+  }
+  el.replaceChildren(...nodes);
+  el.classList.toggle('error', isError);
+  el.classList.toggle('has-undo', !!undoFn);
   el.classList.add('show');
   clearTimeout(statusTimer);
-  statusTimer = setTimeout(() => el.classList.remove('show'), isError ? 4200 : 2600);
+  const duration = undoFn ? 5500 : (isError ? 4200 : 2600);
+  statusTimer = setTimeout(() => {
+    pendingUndo = null;
+    el.classList.remove('show', 'has-undo');
+  }, duration);
 }
 
 function announce(msg) {
@@ -164,6 +192,77 @@ function makeFolderSvg() {
   return svg;
 }
 
+function makeEditSvg() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', 'M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z');
+  svg.appendChild(p);
+  return svg;
+}
+
+const KNOWN_SITE_NAMES = {
+  'github.com': 'GitHub',
+  'youtube.com': 'YouTube',
+  'linkedin.com': 'LinkedIn',
+  'stackoverflow.com': 'Stack Overflow',
+  'wikipedia.org': 'Wikipedia',
+  'reddit.com': 'Reddit',
+  'mail.google.com': 'Gmail',
+  'drive.google.com': 'Drive',
+  'docs.google.com': 'Docs',
+  'calendar.google.com': 'Calendar',
+  'portal.azure.com': 'Azure',
+  'vscode.dev': 'VS Code',
+  'chatgpt.com': 'ChatGPT',
+  'claude.ai': 'Claude',
+  'notion.so': 'Notion',
+  'figma.com': 'Figma',
+  'localhost': 'Localhost'
+};
+
+function suggestNameFromUrl(url) {
+  const host = hostOf(url).toLowerCase().replace(/^www\./, '');
+  if (!host) return '';
+  if (KNOWN_SITE_NAMES[host]) return KNOWN_SITE_NAMES[host];
+  if (host.startsWith('gitlab.')) return 'GitLab';
+  const parts = host.split('.').filter(Boolean);
+  if (!parts.length) return '';
+  const main = parts.length >= 2 && ['co', 'com', 'org', 'net'].includes(parts[parts.length - 2]) && parts.length >= 3
+    ? parts[parts.length - 3]
+    : parts[0];
+  return main.charAt(0).toUpperCase() + main.slice(1);
+}
+
+function sepTypeLabel(type) {
+  if (type === 'bar') return t('sepTypeBar');
+  if (type === 'dot') return t('sepTypeDot');
+  if (type === 'wide') return t('sepTypeWide');
+  return t('sepTypeGap');
+}
+
+function sepStatusKey(type) {
+  if (type === 'bar') return 'statusLineAdded';
+  if (type === 'dot') return 'statusDotAdded';
+  if (type === 'wide') return 'statusWideAdded';
+  return 'statusGapAdded';
+}
+
+function sepPreviewClass(type, forStrip = false) {
+  const prefix = forStrip ? 'preview-sep-' : 'sep-preview-';
+  if (type === 'bar') return prefix + 'line';
+  if (type === 'dot') return prefix + 'dot';
+  if (type === 'wide') return prefix + 'wide';
+  return prefix + 'gap';
+}
+
 function hostOf(url) {
   try { return new URL(url).hostname; } catch (_) { return ''; }
 }
@@ -223,27 +322,26 @@ function makeAddRow(barId, position, alwaysVisible = false) {
   const controls = document.createElement('div');
   controls.className = 'add-sep-controls';
 
-  const addBarBtn = document.createElement('button');
-  addBarBtn.type = 'button';
-  addBarBtn.className = 'btn btn-sep-bar';
-  addBarBtn.textContent = t('addLine');
-  addBarBtn.title = position === 0 ? t('addLineTopTitle') : t('addLineAfterTitle', position);
-  addBarBtn.dataset.action = 'addSeparator';
-  addBarBtn.dataset.barId = barId;
-  addBarBtn.dataset.index = String(position);
-  addBarBtn.dataset.sepType = 'bar';
+  const defs = [
+    { type: 'bar', cls: 'btn-sep-bar', label: t('addLine'), top: 'addLineTopTitle', after: 'addLineAfterTitle' },
+    { type: 'dot', cls: 'btn-sep-bar', label: t('addDot'), top: 'addDotTopTitle', after: 'addDotAfterTitle' },
+    { type: 'gap', cls: 'btn-sep-gap', label: t('addGap'), top: 'addGapTopTitle', after: 'addGapAfterTitle' },
+    { type: 'wide', cls: 'btn-sep-gap', label: t('addWide'), top: 'addWideTopTitle', after: 'addWideAfterTitle' }
+  ];
 
-  const addGapBtn = document.createElement('button');
-  addGapBtn.type = 'button';
-  addGapBtn.className = 'btn btn-sep-gap';
-  addGapBtn.textContent = t('addGap');
-  addGapBtn.title = position === 0 ? t('addGapTopTitle') : t('addGapAfterTitle', position);
-  addGapBtn.dataset.action = 'addSeparator';
-  addGapBtn.dataset.barId = barId;
-  addGapBtn.dataset.index = String(position);
-  addGapBtn.dataset.sepType = 'gap';
+  for (const def of defs) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `btn ${def.cls}`;
+    btn.textContent = def.label;
+    btn.title = position === 0 ? t(def.top) : t(def.after, position);
+    btn.dataset.action = 'addSeparator';
+    btn.dataset.barId = barId;
+    btn.dataset.index = String(position);
+    btn.dataset.sepType = def.type;
+    controls.appendChild(btn);
+  }
 
-  controls.append(addBarBtn, addGapBtn);
   addRow.appendChild(controls);
   return addRow;
 }
@@ -267,14 +365,14 @@ function makeSeparatorRow(bm, barId, index, canDrag) {
   li.dataset.barId = barId;
   li.dataset.index = String(index);
 
-  const typeLabel = bm.separatorType === 'bar' ? t('sepTypeBar') : t('sepTypeGap');
+  const typeLabel = sepTypeLabel(bm.separatorType);
   li.appendChild(makeDragHandle(typeLabel, canDrag));
 
   const preview = document.createElement('span');
   preview.className = 'sep-preview';
   preview.setAttribute('aria-hidden', 'true');
   const previewShape = document.createElement('span');
-  previewShape.className = bm.separatorType === 'bar' ? 'sep-preview-line' : 'sep-preview-gap';
+  previewShape.className = sepPreviewClass(bm.separatorType, false);
   preview.appendChild(previewShape);
   li.appendChild(preview);
 
@@ -364,6 +462,14 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
   }
   li.appendChild(textWrap);
 
+  if (bm.duplicateCount > 1) {
+    const dupBadge = document.createElement('span');
+    dupBadge.className = 'dup-badge';
+    dupBadge.textContent = `×${bm.duplicateCount}`;
+    dupBadge.title = t('duplicateBadgeTitle', bm.duplicateCount);
+    li.appendChild(dupBadge);
+  }
+
   const actionsEl = document.createElement('div');
   actionsEl.className = 'actions';
 
@@ -378,10 +484,26 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
     editBtn.textContent = t('setNameBtn');
     editBtn.dataset.action = 'openNameEditor';
     editBtn.dataset.id = bm.id;
+    editBtn.dataset.initial = '';
+    editBtn.dataset.wasHidden = '0';
+    editBtn.dataset.url = bm.url || '';
     editBtn.dataset.host = bm.isFolder ? t('metaFolder') : hostOf(bm.url);
 
     actionsEl.append(missingBadge, editBtn);
   } else {
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.className = 'btn-icon-edit';
+    renameBtn.title = t('editNameTitle');
+    renameBtn.setAttribute('aria-label', t('editNameAria', displayName));
+    renameBtn.dataset.action = 'openNameEditor';
+    renameBtn.dataset.id = bm.id;
+    renameBtn.dataset.initial = bm.isHidden ? (bm.originalTitle || '') : (bm.title || '');
+    renameBtn.dataset.wasHidden = bm.isHidden ? '1' : '0';
+    renameBtn.dataset.url = bm.url || '';
+    renameBtn.dataset.host = bm.isFolder ? t('metaFolder') : hostOf(bm.url);
+    renameBtn.appendChild(makeEditSvg());
+
     const toggleLabelEl = document.createElement('span');
     toggleLabelEl.className = 'toggle-label';
     toggleLabelEl.textContent = bm.isHidden ? t('toggleOff') : t('toggleOn');
@@ -401,13 +523,108 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
     slider.className = 'toggle-slider';
 
     label.append(checkbox, slider);
-    actionsEl.append(toggleLabelEl, label);
+    actionsEl.append(renameBtn, toggleLabelEl, label);
   }
   li.appendChild(actionsEl);
   return li;
 }
 
+function jumpToRow(itemId) {
+  const row = document.querySelector(`.bookmark-item[data-item-id="${itemId}"]`);
+  if (!row) return;
+  row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.querySelectorAll('.bookmark-item.is-highlight').forEach((el) => el.classList.remove('is-highlight'));
+  row.classList.add('is-highlight');
+  clearTimeout(highlightTimer);
+  highlightTimer = setTimeout(() => row.classList.remove('is-highlight'), 1300);
+}
+
+function renderPreview() {
+  const container = document.getElementById('preview-container');
+  if (!container) return;
+  if (!barGroups.length) {
+    container.replaceChildren();
+    return;
+  }
+
+  const card = document.createElement('div');
+  card.className = 'preview-card';
+
+  const header = document.createElement('div');
+  header.className = 'preview-header';
+  header.textContent = t('previewTitle');
+  card.appendChild(header);
+
+  const showLabels = barGroups.length > 1;
+  for (const bar of barGroups) {
+    const wrap = document.createElement('div');
+    wrap.className = 'preview-bar-wrap';
+
+    if (showLabels) {
+      const label = document.createElement('div');
+      label.className = 'preview-bar-label';
+      label.textContent = bar.syncing === true ? t('badgeAccount') : (bar.syncing === false ? t('badgeLocal') : bar.title);
+      wrap.appendChild(label);
+    }
+
+    const strip = document.createElement('div');
+    strip.className = 'preview-strip';
+    if (!bar.items.length) {
+      const empty = document.createElement('span');
+      empty.className = 'preview-empty';
+      empty.textContent = t('previewEmpty');
+      strip.appendChild(empty);
+    } else {
+      for (const bm of bar.items) {
+        if (bm.isSeparator) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'preview-sep-btn';
+          btn.title = sepTypeLabel(bm.separatorType);
+          btn.setAttribute('aria-label', sepTypeLabel(bm.separatorType));
+          const shape = document.createElement('span');
+          shape.className = sepPreviewClass(bm.separatorType, true);
+          btn.appendChild(shape);
+          btn.addEventListener('click', () => jumpToRow(bm.id));
+          strip.appendChild(btn);
+          continue;
+        }
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'preview-chip';
+        chip.title = bm.originalTitle || bm.title || (bm.isFolder ? t('folderUnnamed') : t('bookmarkUnnamed'));
+        if (bm.url) {
+          const img = document.createElement('img');
+          img.alt = '';
+          img.addEventListener('error', () => {
+            const ph = document.createElement('span');
+            ph.className = 'favicon-placeholder';
+            img.replaceWith(ph);
+          }, { once: true });
+          img.src = faviconUrl(bm.url);
+          chip.appendChild(img);
+        } else {
+          chip.appendChild(makeFolderSvg());
+        }
+        if (bm.title !== '') {
+          const lbl = document.createElement('span');
+          lbl.className = 'preview-chip-label';
+          lbl.textContent = bm.title;
+          chip.appendChild(lbl);
+        }
+        chip.addEventListener('click', () => jumpToRow(bm.id));
+        strip.appendChild(chip);
+      }
+    }
+    wrap.appendChild(strip);
+    card.appendChild(wrap);
+  }
+
+  container.replaceChildren(card);
+}
+
 function renderBars() {
+  renderPreview();
   const container = document.getElementById('bars-container');
   if (!barGroups.length) {
     container.replaceChildren(
@@ -513,16 +730,22 @@ async function runAction(fn) {
 
 // ---------- Inline name editor ----------
 
-function openInlineNameEditor(actionsEl, bookmarkId, host) {
+function openInlineNameEditor(actionsEl, { id, host, initial, wasHidden, url }) {
+  const wrap = document.createElement('div');
+  wrap.className = 'inline-editor-wrap';
+
   const form = document.createElement('form');
   form.className = 'inline-name-form';
   form.dataset.action = 'saveName';
-  form.dataset.id = bookmarkId;
+  form.dataset.id = id;
+  form.dataset.prevTitle = initial || '';
+  form.dataset.wasHidden = wasHidden ? '1' : '0';
 
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'inline-name-input';
   input.placeholder = host || t('namePlaceholder');
+  input.value = initial || '';
   input.required = true;
   input.maxLength = 200;
 
@@ -538,8 +761,24 @@ function openInlineNameEditor(actionsEl, bookmarkId, host) {
   cancelBtn.dataset.action = 'cancelNameEditor';
 
   form.append(input, saveBtn, cancelBtn);
-  actionsEl.replaceChildren(form);
+  wrap.appendChild(form);
+
+  const suggestion = url ? suggestNameFromUrl(url) : '';
+  if (suggestion && suggestion !== input.value) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'suggest-chip';
+    chip.textContent = t('suggestChip', suggestion);
+    chip.addEventListener('click', () => {
+      input.value = suggestion;
+      input.focus();
+    });
+    wrap.appendChild(chip);
+  }
+
+  actionsEl.replaceChildren(wrap);
   input.focus();
+  input.select();
 }
 
 // ---------- Pointer drag & drop reordering ----------
@@ -586,10 +825,16 @@ function finishDrag(commit) {
   }
 
   if (commit && d.dropSlot !== d.oldIndex && d.dropSlot !== d.oldIndex + 1) {
+    const undoSlot = d.dropSlot > d.oldIndex ? d.oldIndex : d.oldIndex + 1;
     runAction(async () => {
       await sendMsg({ action: 'moveBookmark', bookmarkId: d.itemId, targetIndex: d.dropSlot });
       const shownPos = d.dropSlot > d.oldIndex ? d.dropSlot : d.dropSlot + 1;
-      showStatus(t('movedToPos', shownPos));
+      showStatus(t('movedToPos', shownPos), {
+        undo: () => runAction(async () => {
+          await sendMsg({ action: 'moveBookmark', bookmarkId: d.itemId, targetIndex: undoSlot });
+          showStatus(t('statusUndone'));
+        })
+      });
       announce(t('movedToPos', shownPos));
     });
   } else if (!commit) {
@@ -784,19 +1029,45 @@ async function handleImportFile(file) {
 
 // ---------- Event handlers ----------
 
+function findItemMeta(id) {
+  for (const bar of barGroups) {
+    const idx = bar.items.findIndex((it) => it.id === id);
+    if (idx >= 0) return { barId: bar.id, index: idx, item: bar.items[idx] };
+  }
+  return null;
+}
+
 function handleClick(e) {
   const btn = e.target.closest('button[data-action]');
   if (!btn) return;
   const action = btn.dataset.action;
   if (action === 'openNameEditor') {
     const actionsEl = btn.closest('.actions');
-    if (actionsEl) openInlineNameEditor(actionsEl, btn.dataset.id, btn.dataset.host);
+    if (actionsEl) {
+      openInlineNameEditor(actionsEl, {
+        id: btn.dataset.id,
+        host: btn.dataset.host,
+        initial: btn.dataset.initial || '',
+        wasHidden: btn.dataset.wasHidden === '1',
+        url: btn.dataset.url || ''
+      });
+    }
   } else if (action === 'cancelNameEditor') {
     loadBookmarks({ silent: true });
   } else if (action === 'removeSeparator') {
+    const meta = findItemMeta(btn.dataset.id);
     runAction(async () => {
       await sendMsg({ action: 'removeSeparator', bookmarkId: btn.dataset.id });
-      showStatus(t('statusSeparatorRemoved'));
+      const undo = meta ? () => runAction(async () => {
+        await sendMsg({
+          action: 'addSeparator',
+          barId: meta.barId,
+          afterIndex: meta.index,
+          separatorType: meta.item.separatorType
+        });
+        showStatus(t('statusUndone'));
+      }) : null;
+      showStatus(t('statusSeparatorRemoved'), { undo });
     });
   } else if (action === 'addSeparator') {
     runAction(async () => {
@@ -804,7 +1075,7 @@ function handleClick(e) {
       const sepType = btn.dataset.sepType;
       const barId = btn.dataset.barId;
       await sendMsg({ action: 'addSeparator', barId, afterIndex, separatorType: sepType });
-      showStatus(sepType === 'bar' ? t('statusLineAdded') : t('statusGapAdded'));
+      showStatus(t(sepStatusKey(sepType)));
     });
   } else if (action === 'repairSeparators') {
     runAction(async () => {
@@ -832,9 +1103,16 @@ function handleSubmit(e) {
     return;
   }
   const bookmarkId = form.dataset.id;
+  const prevTitle = form.dataset.prevTitle || '';
+  const wasHidden = form.dataset.wasHidden === '1';
   runAction(async () => {
     await sendMsg({ action: 'setTitle', bookmarkId, title });
-    showStatus(t('statusNameSaved'));
+    const undo = prevTitle ? () => runAction(async () => {
+      await sendMsg({ action: 'setTitle', bookmarkId, title: prevTitle });
+      if (wasHidden) await sendMsg({ action: 'hideText', bookmarkId });
+      showStatus(t('statusUndone'));
+    }) : null;
+    showStatus(t('statusNameSaved'), { undo });
   });
 }
 
@@ -846,10 +1124,20 @@ function handleChange(e) {
   runAction(async () => {
     if (showText) {
       await sendMsg({ action: 'showText', bookmarkId });
-      showStatus(t('statusTextRestored'));
+      showStatus(t('statusTextRestored'), {
+        undo: () => runAction(async () => {
+          await sendMsg({ action: 'hideText', bookmarkId });
+          showStatus(t('statusUndone'));
+        })
+      });
     } else {
       await sendMsg({ action: 'hideText', bookmarkId });
-      showStatus(t('statusTextHidden'));
+      showStatus(t('statusTextHidden'), {
+        undo: () => runAction(async () => {
+          await sendMsg({ action: 'showText', bookmarkId });
+          showStatus(t('statusUndone'));
+        })
+      });
     }
   });
 }
@@ -888,7 +1176,14 @@ document.addEventListener('DOMContentLoaded', () => {
     runAction(async () => {
       const res = await sendMsg({ action: 'hideAllText' });
       const msg = t('statusHideAllDone', res.hidden) + (res.failed ? t('statusFailedSuffix', res.failed) : '');
-      showStatus(msg, res.failed > 0 && res.hidden === 0);
+      const ids = Array.isArray(res.hiddenIds) ? res.hiddenIds : [];
+      showStatus(msg, {
+        isError: res.failed > 0 && res.hidden === 0,
+        undo: ids.length > 0 ? () => runAction(async () => {
+          await sendMsg({ action: 'showManyText', bookmarkIds: ids });
+          showStatus(t('statusUndone'));
+        }) : null
+      });
     });
   });
 

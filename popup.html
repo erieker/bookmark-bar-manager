@@ -173,8 +173,23 @@
       background: currentColor;
     }
 
+    .preview-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
     .preview-gap {
-      width: 14px;
+      width: 11px;
+      height: 8px;
+      border-radius: 2px;
+      border: 1.5px dashed currentColor;
+      opacity: 0.75;
+    }
+
+    .preview-wide {
+      width: 18px;
       height: 8px;
       border-radius: 2px;
       border: 1.5px dashed currentColor;
@@ -273,9 +288,19 @@
       <span data-i18n="popupAddBar">Add line at end</span>
     </button>
 
+    <button type="button" class="menu-item" id="add-sep-dot">
+      <span class="menu-chip"><span class="preview-dot" aria-hidden="true"></span></span>
+      <span data-i18n="popupAddDot">Add dot at end</span>
+    </button>
+
     <button type="button" class="menu-item" id="add-sep-gap">
       <span class="menu-chip"><span class="preview-gap" aria-hidden="true"></span></span>
       <span data-i18n="popupAddGap">Add space at end</span>
+    </button>
+
+    <button type="button" class="menu-item" id="add-sep-wide">
+      <span class="menu-chip"><span class="preview-wide" aria-hidden="true"></span></span>
+      <span data-i18n="popupAddWide">Add wide space at end</span>
     </button>
 
     <div class="divider"></div>

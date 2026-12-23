@@ -24,7 +24,9 @@ const SETTINGS_KEY = 'bbm_settings';
 const DEFAULT_SETTINGS = { shortcutsEnabled: false };
 const SEP_CACHED_KEYS = {
   bar: 'bbm_sep_cached_bar_v2',
-  gap: 'bbm_sep_cached_gap_v2'
+  dot: 'bbm_sep_cached_dot_v1',
+  gap: 'bbm_sep_cached_gap_v2',
+  wide: 'bbm_sep_cached_wide_v1'
 };
 const MAX_COLLISION_SLOTS = 15;
 const SYNC_QUOTA_BYTES = 102400;
@@ -37,7 +39,15 @@ const MAX_TITLES_PER_URL = 20;
 const ALLOWED_BACKUP_SCHEMES = new Set(['http:', 'https:', 'ftp:', 'file:']);
 const HOSTED_SEPARATOR_URLS = {
   bar: 'https://erieker.github.io/bookmark-bar-manager/bar.html',
-  gap: 'https://erieker.github.io/bookmark-bar-manager/gap.html'
+  dot: 'https://erieker.github.io/bookmark-bar-manager/dot.html',
+  gap: 'https://erieker.github.io/bookmark-bar-manager/gap.html',
+  wide: 'https://erieker.github.io/bookmark-bar-manager/wide.html'
+};
+const HOSTED_SEPARATOR_TITLES = {
+  bar: '',
+  dot: '',
+  gap: '',
+  wide: '\u2003\u2003'
 };
 const LEGACY_SEPARATOR_TITLES = { bar: '|', gap: '  ' };
 const LEGACY_SEPARATOR_URL_RE = /^chrome-extension:\/\/[a-p]{32}\/separator\.html(?:[?#].*)?$/;
@@ -181,13 +191,17 @@ async function getLocalMap(key) {
 function isSeparator(item) {
   if (!item || typeof item.url !== 'string') return false;
   return item.url === HOSTED_SEPARATOR_URLS.bar ||
+    item.url === HOSTED_SEPARATOR_URLS.dot ||
     item.url === HOSTED_SEPARATOR_URLS.gap ||
+    item.url === HOSTED_SEPARATOR_URLS.wide ||
     LEGACY_SEPARATOR_URL_RE.test(item.url);
 }
 
 function detectSeparatorType(item) {
   if (item.url === HOSTED_SEPARATOR_URLS.bar) return 'bar';
+  if (item.url === HOSTED_SEPARATOR_URLS.dot) return 'dot';
   if (item.url === HOSTED_SEPARATOR_URLS.gap) return 'gap';
+  if (item.url === HOSTED_SEPARATOR_URLS.wide) return 'wide';
   if (item.title === LEGACY_SEPARATOR_TITLES.bar || item.title === '│') return 'bar';
   if (typeof item.url === 'string' && /[?&]type=bar\b/.test(item.url)) return 'bar';
   return 'gap';
@@ -195,8 +209,8 @@ function detectSeparatorType(item) {
 
 function isOutdatedSeparator(item) {
   if (!isSeparator(item)) return false;
-  const expectedUrl = HOSTED_SEPARATOR_URLS[detectSeparatorType(item)];
-  return item.url !== expectedUrl || item.title !== '';
+  const type = detectSeparatorType(item);
+  return item.url !== HOSTED_SEPARATOR_URLS[type] || item.title !== HOSTED_SEPARATOR_TITLES[type];
 }
 
 function isValidId(id) {
@@ -540,6 +554,13 @@ async function listBar() {
       (Object.prototype.hasOwnProperty.call(all, LEGACY_KEY) ? 1 : 0) +
       (Object.prototype.hasOwnProperty.call(all, SETTINGS_KEY) ? 1 : 0);
 
+    const urlCounts = new Map();
+    for (const item of flatItems) {
+      if (item.url && !isSeparator(item)) {
+        urlCounts.set(item.url, (urlCounts.get(item.url) || 0) + 1);
+      }
+    }
+
     return {
       bars: bars.map((bar) => ({
         id: bar.id,
@@ -577,7 +598,8 @@ async function listBar() {
             isHidden: hidden,
             isMissingName: !sep && item.title === '' && !hidden,
             originalTitle,
-            fromLegacy
+            fromLegacy,
+            duplicateCount: (!isFolder && !sep && item.url) ? (urlCounts.get(item.url) || 1) : 1
           };
         })
       })),
@@ -633,17 +655,46 @@ function hideAllText() {
     await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
     let hidden = 0;
     let failed = 0;
+    const hiddenIds = [];
     for (const item of flatItems) {
       // Intentionally leaves folders untouched during bulk hide.
       if (!item.url || isSeparator(item) || item.title === '') continue;
       try {
         await hideOneUnsafe(item, flatItems, byUrl, usedKeys, localTitles, localFolders);
+        hiddenIds.push(item.id);
         hidden++;
       } catch (_) {
         failed++;
       }
     }
-    return { hidden, failed };
+    return { hidden, failed, hiddenIds };
+  });
+}
+
+function showManyText(ids) {
+  return serialized(async () => {
+    if (!Array.isArray(ids)) throw new Error(t('errInvalidBookmarkId'));
+    const validIds = new Set(ids.filter(isValidId));
+    const [{ flatItems }, all, localTitles, localFolders] = await Promise.all([
+      loadBarsWithItems(),
+      sync.get(null),
+      getLocalMap(LOCAL_TITLES_KEY),
+      getLocalMap(LOCAL_FOLDERS_KEY)
+    ]);
+    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
+    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+    let restored = 0;
+    let failed = 0;
+    for (const item of flatItems) {
+      if (!validIds.has(item.id)) continue;
+      try {
+        await showOneUnsafe(item, flatItems, byUrl, localTitles, localFolders);
+        restored++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    return { restored, failed };
   });
 }
 
@@ -693,7 +744,7 @@ function addSeparator(afterIndex, type, requestedBarId) {
     await bm.create({
       parentId: targetBar.id,
       index: afterIndex,
-      title: '',
+      title: HOSTED_SEPARATOR_TITLES[type],
       url: HOSTED_SEPARATOR_URLS[type]
     });
     await warmSeparatorFavicon(type);
@@ -708,7 +759,7 @@ function addSeparatorAtEnd(type) {
     await bm.create({
       parentId: targetBar.id,
       index: targetBar.items.length,
-      title: '',
+      title: HOSTED_SEPARATOR_TITLES[type],
       url: HOSTED_SEPARATOR_URLS[type]
     });
     await warmSeparatorFavicon(type);
@@ -745,8 +796,9 @@ function repairSeparators() {
     for (const item of flatItems) {
       if (isOutdatedSeparator(item)) {
         const type = detectSeparatorType(item);
+        const expectedTitle = HOSTED_SEPARATOR_TITLES[type];
         const changes = { url: HOSTED_SEPARATOR_URLS[type] };
-        if (item.title !== '') changes.title = '';
+        if (item.title !== expectedTitle) changes.title = expectedTitle;
         await bm.update(item.id, changes);
         repairedTypes.add(type);
         repaired++;
@@ -764,21 +816,53 @@ function setTitle(id, title) {
     if (typeof title !== 'string') throw new Error(t('errInvalidName'));
     const cleaned = title.trim();
     if (cleaned === '') throw new Error(t('errInvalidName'));
-    const { item } = await getBarBookmarkContext(id);
+    const [{ item, flatItems }, all, localTitles, localFolders] = await Promise.all([
+      getBarBookmarkContext(id),
+      sync.get(null),
+      getLocalMap(LOCAL_TITLES_KEY),
+      getLocalMap(LOCAL_FOLDERS_KEY)
+    ]);
     if (isSeparator(item)) throw new Error(t('errCannotRenameSeparator'));
+
+    const wasHidden = item.title === '';
+    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
+    if (wasHidden && item.url) {
+      await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+    }
+    const hiddenMap = wasHidden && item.url ? resolveHiddenMap(flatItems, byUrl, localTitles) : null;
+
     await bm.update(item.id, { title: cleaned });
+    item.title = cleaned;
+
     if (item.url) {
-      const localTitles = await getLocalMap(LOCAL_TITLES_KEY);
       if (Object.prototype.hasOwnProperty.call(localTitles, item.id)) {
         delete localTitles[item.id];
         await local.set({ [LOCAL_TITLES_KEY]: localTitles });
       }
-    } else {
-      const localFolders = await getLocalMap(LOCAL_FOLDERS_KEY);
-      if (Object.prototype.hasOwnProperty.call(localFolders, item.id)) {
-        delete localFolders[item.id];
-        await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
+      // Clean up or compact the synced backup if this bookmark was hidden before renaming.
+      const rec = wasHidden ? byUrl.get(item.url) : null;
+      if (rec) {
+        const remainingItems = flatItems.filter((other) =>
+          other.id !== item.id && isHiddenCandidate(other) && other.url === item.url
+        );
+        if (remainingItems.length === 0) {
+          await sync.remove(rec.key);
+        } else {
+          const remainingTitles = remainingItems
+            .map((other) => {
+              const info = hiddenMap && hiddenMap.get(other.id);
+              return info && info.title ? info.title : null;
+            })
+            .filter(Boolean);
+          if (remainingTitles.length > 0) {
+            const compactTitles = allSame(remainingTitles) ? [remainingTitles[0]] : remainingTitles;
+            await sync.set({ [rec.key]: makeEntryValue(item.url, compactTitles, rec.entry.m === 1) });
+          }
+        }
       }
+    } else if (Object.prototype.hasOwnProperty.call(localFolders, item.id)) {
+      delete localFolders[item.id];
+      await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
     }
   });
 }
@@ -937,6 +1021,8 @@ async function handle(message) {
       return hideAllText();
     case 'showAllText':
       return showAllText();
+    case 'showManyText':
+      return showManyText(message.bookmarkIds);
     case 'addSeparator':
       return addSeparator(message.afterIndex, message.separatorType, message.barId);
     case 'removeSeparator':

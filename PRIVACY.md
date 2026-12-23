@@ -21,7 +21,7 @@ Zusätzlich wird lokal auf deinem Gerät eine kleine Zuordnung pro Lesezeichen-I
 - **Lokaler Speicher (`chrome.storage.local`):** Die gerätespezifische ID-Zuordnung und das Cache-Flag verbleiben ausschließlich lokal auf deinem Gerät.
 - **Favicons (`favicon`-Berechtigung):** Website-Symbole werden ausschließlich innerhalb der Einstellungsseite direkt aus dem lokalen Favicon-Cache von Chrome geladen. Es werden keine externen Anfragen an Webseiten oder Drittanbieter ausgelöst.
 - **Kein externer Server:** Die Erweiterung selbst baut keine Netzwerkverbindungen zu Servern des Entwicklers oder von Drittanbietern auf (`connect-src 'none'`).
-- **Statische Trenner-Seiten:** Trenner verweisen auf die beiden statischen, trackingfreien HTML-Seiten `bar.html` und `gap.html` unter `https://erieker.github.io/bookmark-bar-manager/` (GitHub Pages), damit Chrome Linien-/Leerraum-Favicons ohne Erweiterungs-Icon anzeigt und Trenner auch nach Neuinstallationen erhalten bleiben. Keine Cookies, keine externen Ressourcen, keine Datenerhebung.
+- **Statische Trenner-Seiten:** Trenner verweisen auf die statischen, trackingfreien HTML-Seiten `bar.html`, `dot.html`, `gap.html` und `wide.html` unter `https://erieker.github.io/bookmark-bar-manager/` (GitHub Pages), damit Chrome Linien-, Punkt- und Leerraum-Favicons ohne Erweiterungs-Icon anzeigt und Trenner auch nach Neuinstallationen erhalten bleiben. Keine Cookies, keine externen Ressourcen, keine Datenerhebung.
 
 ### Weitergabe an Dritte
 Es erfolgt **keine** Weitergabe, kein Verkauf und keine Auswertung deiner Daten durch den Entwickler oder Dritte.
@@ -58,7 +58,7 @@ A small per-device ID mapping (to reliably distinguish duplicate URLs with diffe
 - **Local storage (`chrome.storage.local`):** The per-device ID mapping and cache flag remain strictly on your local device.
 - **Favicons (`favicon` permission):** Existing website icons are read directly from Chrome's local favicon cache to render them on the extension's settings page. No external network requests are made.
 - **No external servers:** The extension enforces `connect-src 'none'` and never connects to developer or third-party servers.
-- **Static separator pages:** Separators point to `bar.html` and `gap.html` at `https://erieker.github.io/bookmark-bar-manager/` (GitHub Pages), so Chrome displays clean separator favicons without showing the extension's icon and separators survive reinstalls. These pages set no cookies, load no external resources, and collect no data.
+- **Static separator pages:** Separators point to `bar.html`, `dot.html`, `gap.html`, and `wide.html` at `https://erieker.github.io/bookmark-bar-manager/` (GitHub Pages), so Chrome displays clean separator favicons without showing the extension's icon and separators survive reinstalls. These pages set no cookies, load no external resources, and collect no data.
 
 ### Data Sharing
 Data is **never** sold, rented, or shared with third parties, and is never used for advertising or unrelated purposes.

@@ -101,7 +101,10 @@ async function addAtEnd(type) {
       afterIndex: targetBar.items.length,
       separatorType: type
     });
-    showStatus(type === 'bar' ? t('statusLineAdded') : t('statusGapAdded'), false);
+    const msgKey = type === 'bar' ? 'statusLineAdded'
+      : (type === 'dot' ? 'statusDotAdded'
+        : (type === 'wide' ? 'statusWideAdded' : 'statusGapAdded'));
+    showStatus(t(msgKey), false);
   } catch (err) {
     showStatus(t('statusErrorPrefix', err.message), true);
   } finally {
@@ -145,7 +148,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
   document.getElementById('add-sep-bar').addEventListener('click', () => addAtEnd('bar'));
+  document.getElementById('add-sep-dot').addEventListener('click', () => addAtEnd('dot'));
   document.getElementById('add-sep-gap').addEventListener('click', () => addAtEnd('gap'));
+  document.getElementById('add-sep-wide').addEventListener('click', () => addAtEnd('wide'));
   document.getElementById('restore-all').addEventListener('click', restoreAll);
   initPopupState();
 });

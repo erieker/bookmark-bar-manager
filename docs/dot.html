@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title></title>
+  <link rel="icon" type="image/png" sizes="16x16" href="./dot-16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="./dot-32.png">
+  <link rel="shortcut icon" type="image/png" href="./dot-16.png">
+  <style>html,body{margin:0;padding:0;background:transparent;}</style>
+  <script>
+    window.addEventListener('load', () => {
+      if (window.history.length > 1) {
+        setTimeout(() => window.history.back(), 200);
+      }
+    }, { once: true });
+  </script>
+</head>
+<body></body>
+</html>
