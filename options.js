@@ -123,12 +123,16 @@ function hostOf(url) {
 
 function updateStorageMeta() {
   const metaEl = document.getElementById('storage-meta');
+  const fillEl = document.getElementById('storage-fill');
   if (!metaEl) return;
   if (!storageInfo) {
     metaEl.textContent = '';
+    if (fillEl) fillEl.style.width = '0%';
     return;
   }
-  metaEl.textContent = `Speicher: ${formatBytes(storageInfo.bytesUsed)} / ${formatBytes(storageInfo.bytesQuota)} · ${storageInfo.itemsUsed} / ${storageInfo.itemsQuota}`;
+  const pct = Math.min(100, Math.round((storageInfo.bytesUsed / Math.max(1, storageInfo.bytesQuota)) * 100));
+  if (fillEl) fillEl.style.width = `${Math.max(storageInfo.bytesUsed > 0 ? 4 : 0, pct)}%`;
+  metaEl.textContent = `${formatBytes(storageInfo.bytesUsed)} / ${formatBytes(storageInfo.bytesQuota)} · ${storageInfo.itemsUsed}/${storageInfo.itemsQuota}`;
 }
 
 async function loadBookmarks({ silent = false } = {}) {
@@ -161,20 +165,18 @@ function scheduleLiveReload() {
   }, 150);
 }
 
-function makeAddRow(barId, position) {
+function makeAddRow(barId, position, alwaysVisible = false) {
   const addRow = document.createElement('li');
-  addRow.className = 'add-sep-area';
+  addRow.className = 'add-sep-area' + (alwaysVisible ? ' always-visible' : '');
 
-  const addLabel = document.createElement('span');
-  addLabel.className = 'add-sep-label';
-  addLabel.textContent = position === 0
-    ? 'Trenner ganz oben (vor Position 1)'
-    : `Trenner nach Position ${position}`;
+  const controls = document.createElement('div');
+  controls.className = 'add-sep-controls';
 
   const addBarBtn = document.createElement('button');
   addBarBtn.type = 'button';
   addBarBtn.className = 'btn btn-sep-bar';
-  addBarBtn.textContent = '+ Linie |';
+  addBarBtn.textContent = '+ Linie';
+  addBarBtn.title = position === 0 ? 'Linie ganz oben einfügen' : `Linie nach Position ${position} einfügen`;
   addBarBtn.dataset.action = 'addSeparator';
   addBarBtn.dataset.barId = barId;
   addBarBtn.dataset.index = String(position);
@@ -184,12 +186,14 @@ function makeAddRow(barId, position) {
   addGapBtn.type = 'button';
   addGapBtn.className = 'btn btn-sep-gap';
   addGapBtn.textContent = '+ Leerraum';
+  addGapBtn.title = position === 0 ? 'Leerraum ganz oben einfügen' : `Leerraum nach Position ${position} einfügen`;
   addGapBtn.dataset.action = 'addSeparator';
   addGapBtn.dataset.barId = barId;
   addGapBtn.dataset.index = String(position);
   addGapBtn.dataset.sepType = 'gap';
 
-  addRow.append(addLabel, addBarBtn, addGapBtn);
+  controls.append(addBarBtn, addGapBtn);
+  addRow.appendChild(controls);
   return addRow;
 }
 
@@ -219,6 +223,14 @@ function makeSeparatorRow(bm, barId, index, canDrag) {
 
   const typeLabel = bm.separatorType === 'bar' ? 'Vertikale Linie' : 'Leerraum-Trenner';
   li.appendChild(makeDragHandle(typeLabel, canDrag));
+
+  const preview = document.createElement('span');
+  preview.className = 'sep-preview';
+  preview.setAttribute('aria-hidden', 'true');
+  const previewShape = document.createElement('span');
+  previewShape.className = bm.separatorType === 'bar' ? 'sep-preview-line' : 'sep-preview-gap';
+  preview.appendChild(previewShape);
+  li.appendChild(preview);
 
   const labelEl = document.createElement('span');
   labelEl.className = 'separator-label';
@@ -262,6 +274,8 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
     : (bm.originalTitle || '(kein Name)');
   li.appendChild(makeDragHandle(displayName, canDrag));
 
+  const frame = document.createElement('span');
+  frame.className = 'favicon-frame';
   if (bm.url) {
     const img = document.createElement('img');
     img.className = 'favicon';
@@ -272,12 +286,13 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
       img.replaceWith(ph);
     }, { once: true });
     img.src = faviconUrl(bm.url);
-    li.appendChild(img);
+    frame.appendChild(img);
   } else {
     const ph = document.createElement('span');
     ph.className = 'favicon-placeholder';
-    li.appendChild(ph);
+    frame.appendChild(ph);
   }
+  li.appendChild(frame);
 
   const textWrap = document.createElement('div');
   textWrap.className = 'bookmark-text';
@@ -406,7 +421,7 @@ function renderBars() {
         const ul = document.createElement('ul');
         ul.className = 'bookmark-list';
         ul.dataset.barId = bar.id;
-        ul.appendChild(makeAddRow(bar.id, 0));
+        ul.appendChild(makeAddRow(bar.id, 0, true));
         bodyNodes.push(ul);
       }
     } else {

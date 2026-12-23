@@ -9,28 +9,28 @@
     :root {
       color-scheme: light dark;
       --bg-light: #ffffff;
-      --bg-dark: #22252b;
-      --hover-light: #f4f6f8;
-      --hover-dark: #2e333c;
-      --border-light: #e6e8ec;
-      --border-dark: #353a44;
-      --text-light: #202124;
-      --text-dark: #e8eaed;
-      --muted-light: #5f6368;
-      --muted-dark: #a6adb8;
-      --faint-light: #80868b;
-      --faint-dark: #88919e;
-      --accent-light: #1a73e8;
-      --accent-dark: #66a3ff;
-      --accent-soft-light: #e8f0fe;
-      --accent-soft-dark: #243855;
+      --bg-dark: #171a21;
+      --surface-alt-light: #f4f6fb;
+      --surface-alt-dark: #222733;
+      --border-light: #e5e8f0;
+      --border-dark: #282e3b;
+      --text-light: #14171f;
+      --text-dark: #eef1f7;
+      --muted-light: #5c6473;
+      --muted-dark: #9ba3b4;
+      --faint-light: #818999;
+      --faint-dark: #747d90;
+      --accent-light: #2563eb;
+      --accent-dark: #7aa7ff;
+      --accent-soft-light: #edf2ff;
+      --accent-soft-dark: rgba(99, 102, 241, 0.18);
       --danger-light: #c5221f;
       --danger-dark: #f28b82;
-      --danger-soft-light: #fce8e6;
-      --danger-soft-dark: #472525;
+      --danger-soft-light: #fef2f2;
+      --danger-soft-dark: rgba(239, 68, 68, 0.16);
 
       --bg: var(--bg-light);
-      --hover: var(--hover-light);
+      --surface-alt: var(--surface-alt-light);
       --border: var(--border-light);
       --text: var(--text-light);
       --muted: var(--muted-light);
@@ -44,7 +44,7 @@
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: var(--bg-dark);
-        --hover: var(--hover-dark);
+        --surface-alt: var(--surface-alt-dark);
         --border: var(--border-dark);
         --text: var(--text-dark);
         --muted: var(--muted-dark);
@@ -59,7 +59,7 @@
     @supports (color: light-dark(white, black)) {
       :root {
         --bg: light-dark(var(--bg-light), var(--bg-dark));
-        --hover: light-dark(var(--hover-light), var(--hover-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
         --border: light-dark(var(--border-light), var(--border-dark));
         --text: light-dark(var(--text-light), var(--text-dark));
         --muted: light-dark(var(--muted-light), var(--muted-dark));
@@ -72,88 +72,150 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      width: 270px;
+      font-family: 'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      width: 284px;
       background: var(--bg);
       color: var(--text);
+      -webkit-font-smoothing: antialiased;
     }
 
     .header {
-      padding: 14px 16px;
+      padding: 13px 14px;
       border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      flex-shrink: 0;
+      box-shadow: 0 3px 10px -3px rgba(37, 99, 235, 0.45);
     }
 
     .header-title {
       font-weight: 600;
-      font-size: 14px;
+      font-size: 13.5px;
+      letter-spacing: -0.01em;
+      flex: 1;
+    }
+
+    .version-pill {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-radius: 999px;
+      padding: 2px 7px;
+    }
+
+    .menu {
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
     }
 
     .menu-item {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 11px;
       width: 100%;
-      padding: 11px 16px;
+      padding: 8px 10px;
+      border-radius: 9px;
       cursor: pointer;
-      transition: background 0.1s;
+      transition: background 0.12s;
       border: none;
       background: transparent;
       text-align: left;
       color: inherit;
       font: inherit;
       font-size: 13px;
+      font-weight: 500;
     }
 
-    .menu-item:hover { background: var(--hover); }
+    .menu-item:hover:not(:disabled) { background: var(--surface-alt); }
     .menu-item:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
 
     .menu-item:disabled {
-      opacity: 0.45;
+      opacity: 0.42;
       cursor: default;
     }
 
-    .menu-icon {
-      font-size: 15px;
-      width: 20px;
-      text-align: center;
+    .menu-chip {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      color: var(--accent);
+    }
+
+    .menu-chip svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .preview-line {
+      width: 2px;
+      height: 14px;
+      border-radius: 1px;
+      background: currentColor;
+    }
+
+    .preview-gap {
+      width: 14px;
+      height: 8px;
+      border-radius: 2px;
+      border: 1.5px dashed currentColor;
+      opacity: 0.75;
     }
 
     .divider {
       height: 1px;
       background: var(--border);
-      margin: 4px 0;
+      margin: 4px 10px;
     }
 
     .bar-picker {
       display: none;
-      padding: 10px 16px 6px;
-      border-bottom: 1px solid var(--border);
-      font-size: 12px;
+      padding: 8px 10px 6px;
+      font-size: 11.5px;
       color: var(--muted);
     }
 
     .bar-picker label {
       display: block;
       margin-bottom: 4px;
+      font-weight: 500;
     }
 
     .bar-picker select {
       width: 100%;
-      padding: 5px 8px;
+      padding: 6px 8px;
       border: 1px solid var(--border);
-      border-radius: 6px;
+      border-radius: 8px;
       font-size: 12px;
-      background: var(--bg);
+      background: var(--surface-alt);
       color: var(--text);
     }
 
     .status {
-      padding: 8px 16px;
+      margin: 8px 8px 0;
+      padding: 8px 12px;
+      border-radius: 8px;
       font-size: 12px;
+      font-weight: 500;
       color: var(--accent);
       background: var(--accent-soft);
       display: none;
@@ -165,7 +227,7 @@
     }
 
     .footer {
-      padding: 8px 16px;
+      padding: 8px 14px;
       font-size: 11px;
       color: var(--faint);
       border-top: 1px solid var(--border);
@@ -173,49 +235,58 @@
     }
 
     .author-link {
-      color: var(--faint);
+      color: var(--muted);
       text-decoration: none;
+      font-weight: 500;
     }
     .author-link:hover { color: var(--accent); }
   </style>
 </head>
 <body>
   <div class="header">
-    <div class="header-title">📌 Bookmark Bar Manager</div>
+    <img src="icons/icon48.png" alt="" class="header-icon">
+    <div class="header-title">Bookmark Bar Manager</div>
+    <span class="version-pill" id="version">v1.2.0</span>
   </div>
 
   <div id="status" class="status" role="status"></div>
 
-  <button type="button" class="menu-item" id="open-options">
-    <span class="menu-icon">⚙️</span>
-    <span>Einstellungen öffnen</span>
-  </button>
+  <div class="menu">
+    <button type="button" class="menu-item" id="open-options">
+      <span class="menu-chip">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      </span>
+      <span>Einstellungen öffnen</span>
+    </button>
 
-  <div class="divider"></div>
+    <div class="divider"></div>
 
-  <div id="bar-picker" class="bar-picker">
-    <label for="bar-select">Ziel-Leiste</label>
-    <select id="bar-select"></select>
+    <div id="bar-picker" class="bar-picker">
+      <label for="bar-select">Ziel-Leiste</label>
+      <select id="bar-select"></select>
+    </div>
+
+    <button type="button" class="menu-item" id="add-sep-bar">
+      <span class="menu-chip"><span class="preview-line" aria-hidden="true"></span></span>
+      <span>Linie am Ende einfügen</span>
+    </button>
+
+    <button type="button" class="menu-item" id="add-sep-gap">
+      <span class="menu-chip"><span class="preview-gap" aria-hidden="true"></span></span>
+      <span>Leerraum am Ende einfügen</span>
+    </button>
+
+    <div class="divider"></div>
+
+    <button type="button" class="menu-item" id="restore-all" disabled>
+      <span class="menu-chip">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+      </span>
+      <span>Alle Texte einblenden</span>
+    </button>
   </div>
 
-  <button type="button" class="menu-item" id="add-sep-bar">
-    <span class="menu-icon">│</span>
-    <span>Linie am Ende einfügen</span>
-  </button>
-
-  <button type="button" class="menu-item" id="add-sep-gap">
-    <span class="menu-icon">⬜</span>
-    <span>Leerraum am Ende einfügen</span>
-  </button>
-
-  <div class="divider"></div>
-
-  <button type="button" class="menu-item" id="restore-all" disabled>
-    <span class="menu-icon">↺</span>
-    <span>Alle Texte einblenden</span>
-  </button>
-
-  <div class="footer"><span id="version">v1.2.0</span> · <a href="https://www.rieker.one" target="_blank" rel="noopener noreferrer" class="author-link">Eugen Rieker</a></div>
+  <div class="footer"><a href="https://www.rieker.one" target="_blank" rel="noopener noreferrer" class="author-link">Eugen Rieker</a></div>
 
   <script src="popup.js"></script>
 </body>

@@ -9,67 +9,86 @@
     :root {
       color-scheme: light dark;
 
-      --bg-light: #f5f6f8;
-      --bg-dark: #181a1f;
+      /* Palette aligned with the royal-blue / indigo extension icon */
+      --bg-light: #f3f5fa;
+      --bg-dark: #0e1015;
+      --glow-light: rgba(79, 70, 229, 0.07);
+      --glow-dark: rgba(99, 102, 241, 0.14);
       --surface-light: #ffffff;
-      --surface-dark: #22252b;
-      --surface-alt-light: #fafafa;
-      --surface-alt-dark: #2a2e36;
-      --surface-hover-light: #f6f8fa;
-      --surface-hover-dark: #2e333c;
-      --border-light: #e6e8ec;
-      --border-dark: #353a44;
-      --border-subtle-light: #f0f2f5;
-      --border-subtle-dark: #2f343e;
-      --text-light: #202124;
-      --text-dark: #e8eaed;
-      --text-muted-light: #5f6368;
-      --text-muted-dark: #a6adb8;
-      --text-faint-light: #80868b;
-      --text-faint-dark: #88919e;
-      --accent-light: #1a73e8;
-      --accent-dark: #66a3ff;
-      --accent-soft-light: #e8f0fe;
-      --accent-soft-dark: #243855;
-      --accent-soft-hover-light: #d2e3fc;
-      --accent-soft-hover-dark: #2d466b;
+      --surface-dark: #171a21;
+      --surface-alt-light: #f8f9fc;
+      --surface-alt-dark: #1d212a;
+      --surface-hover-light: #f4f6fb;
+      --surface-hover-dark: #222733;
+      --input-bg-light: #f4f6fa;
+      --input-bg-dark: #111319;
+      --border-light: #e5e8f0;
+      --border-dark: #282e3b;
+      --border-subtle-light: #eff1f6;
+      --border-subtle-dark: #212632;
+
+      --text-light: #14171f;
+      --text-dark: #eef1f7;
+      --text-muted-light: #5c6473;
+      --text-muted-dark: #9ba3b4;
+      --text-faint-light: #818999;
+      --text-faint-dark: #747d90;
+
+      --accent-light: #2563eb;
+      --accent-dark: #7aa7ff;
+      --accent-2-light: #4f46e5;
+      --accent-2-dark: #818cf8;
+      --accent-soft-light: #edf2ff;
+      --accent-soft-dark: rgba(99, 102, 241, 0.18);
+      --accent-soft-hover-light: #dde6ff;
+      --accent-soft-hover-dark: rgba(99, 102, 241, 0.28);
+
       --danger-light: #c5221f;
       --danger-dark: #f28b82;
-      --danger-soft-light: #fce8e6;
-      --danger-soft-dark: #472525;
-      --danger-soft-hover-light: #f8d0cc;
-      --danger-soft-hover-dark: #5b2e2e;
-      --warn-bg-light: #fff8e1;
-      --warn-bg-dark: #3a3018;
-      --warn-border-light: #ffe082;
-      --warn-border-dark: #6b5620;
-      --warn-text-light: #5d4037;
-      --warn-text-dark: #f7dc88;
-      --badge-warn-bg-light: #fff3e0;
-      --badge-warn-bg-dark: #443118;
-      --badge-warn-text-light: #b06000;
-      --badge-warn-text-dark: #f9c06b;
-      --shadow-light: 0 1px 3px rgba(0, 0, 0, 0.08);
-      --shadow-dark: 0 2px 6px rgba(0, 0, 0, 0.35);
-      --neutral-btn-light: #f1f3f4;
-      --neutral-btn-dark: #313640;
-      --neutral-btn-hover-light: #e4e7eb;
-      --neutral-btn-hover-dark: #3c424e;
-      --toast-bg-light: #202124;
-      --toast-bg-dark: #3a3f4a;
-      --toggle-off-light: #c5c9d0;
-      --toggle-off-dark: #505763;
+      --danger-soft-light: #fef2f2;
+      --danger-soft-dark: rgba(239, 68, 68, 0.16);
+      --danger-soft-hover-light: #fee2e2;
+      --danger-soft-hover-dark: rgba(239, 68, 68, 0.26);
+
+      --warn-bg-light: #fffbeb;
+      --warn-bg-dark: rgba(245, 158, 11, 0.12);
+      --warn-border-light: #fde68a;
+      --warn-border-dark: rgba(245, 158, 11, 0.32);
+      --warn-accent-light: #d97706;
+      --warn-accent-dark: #fbbf24;
+      --warn-text-light: #78350f;
+      --warn-text-dark: #fde68a;
+
+      --badge-warn-bg-light: #fff7ed;
+      --badge-warn-bg-dark: rgba(245, 158, 11, 0.16);
+      --badge-warn-text-light: #b45309;
+      --badge-warn-text-dark: #fcd34d;
+
+      --neutral-btn-light: #f1f3f8;
+      --neutral-btn-dark: #252a36;
+      --neutral-btn-hover-light: #e5e9f2;
+      --neutral-btn-hover-dark: #2f3545;
+
+      --toggle-off-light: #cfd5e2;
+      --toggle-off-dark: #3a4152;
+      --toast-bg-light: #14171f;
+      --toast-bg-dark: #2c3242;
+      --shadow-light: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -16px rgba(15, 23, 42, 0.14);
+      --shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px -18px rgba(0, 0, 0, 0.65);
 
       --bg: var(--bg-light);
+      --glow: var(--glow-light);
       --surface: var(--surface-light);
       --surface-alt: var(--surface-alt-light);
       --surface-hover: var(--surface-hover-light);
+      --input-bg: var(--input-bg-light);
       --border: var(--border-light);
       --border-subtle: var(--border-subtle-light);
       --text: var(--text-light);
       --text-muted: var(--text-muted-light);
       --text-faint: var(--text-faint-light);
       --accent: var(--accent-light);
+      --accent-2: var(--accent-2-light);
       --accent-soft: var(--accent-soft-light);
       --accent-soft-hover: var(--accent-soft-hover-light);
       --danger: var(--danger-light);
@@ -77,14 +96,15 @@
       --danger-soft-hover: var(--danger-soft-hover-light);
       --warn-bg: var(--warn-bg-light);
       --warn-border: var(--warn-border-light);
+      --warn-accent: var(--warn-accent-light);
       --warn-text: var(--warn-text-light);
       --badge-warn-bg: var(--badge-warn-bg-light);
       --badge-warn-text: var(--badge-warn-text-light);
-      --shadow: var(--shadow-light);
       --neutral-btn: var(--neutral-btn-light);
       --neutral-btn-hover: var(--neutral-btn-hover-light);
-      --toast-bg: var(--toast-bg-light);
       --toggle-off: var(--toggle-off-light);
+      --toast-bg: var(--toast-bg-light);
+      --shadow: var(--shadow-light);
 
       accent-color: var(--accent);
     }
@@ -92,15 +112,18 @@
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: var(--bg-dark);
+        --glow: var(--glow-dark);
         --surface: var(--surface-dark);
         --surface-alt: var(--surface-alt-dark);
         --surface-hover: var(--surface-hover-dark);
+        --input-bg: var(--input-bg-dark);
         --border: var(--border-dark);
         --border-subtle: var(--border-subtle-dark);
         --text: var(--text-dark);
         --text-muted: var(--text-muted-dark);
         --text-faint: var(--text-faint-dark);
         --accent: var(--accent-dark);
+        --accent-2: var(--accent-2-dark);
         --accent-soft: var(--accent-soft-dark);
         --accent-soft-hover: var(--accent-soft-hover-dark);
         --danger: var(--danger-dark);
@@ -108,29 +131,33 @@
         --danger-soft-hover: var(--danger-soft-hover-dark);
         --warn-bg: var(--warn-bg-dark);
         --warn-border: var(--warn-border-dark);
+        --warn-accent: var(--warn-accent-dark);
         --warn-text: var(--warn-text-dark);
         --badge-warn-bg: var(--badge-warn-bg-dark);
         --badge-warn-text: var(--badge-warn-text-dark);
-        --shadow: var(--shadow-dark);
         --neutral-btn: var(--neutral-btn-dark);
         --neutral-btn-hover: var(--neutral-btn-hover-dark);
-        --toast-bg: var(--toast-bg-dark);
         --toggle-off: var(--toggle-off-dark);
+        --toast-bg: var(--toast-bg-dark);
+        --shadow: var(--shadow-dark);
       }
     }
 
     @supports (color: light-dark(white, black)) {
       :root {
         --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --glow: light-dark(var(--glow-light), var(--glow-dark));
         --surface: light-dark(var(--surface-light), var(--surface-dark));
         --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
         --surface-hover: light-dark(var(--surface-hover-light), var(--surface-hover-dark));
+        --input-bg: light-dark(var(--input-bg-light), var(--input-bg-dark));
         --border: light-dark(var(--border-light), var(--border-dark));
         --border-subtle: light-dark(var(--border-subtle-light), var(--border-subtle-dark));
         --text: light-dark(var(--text-light), var(--text-dark));
         --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
         --text-faint: light-dark(var(--text-faint-light), var(--text-faint-dark));
         --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-2: light-dark(var(--accent-2-light), var(--accent-2-dark));
         --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
         --accent-soft-hover: light-dark(var(--accent-soft-hover-light), var(--accent-soft-hover-dark));
         --danger: light-dark(var(--danger-light), var(--danger-dark));
@@ -138,25 +165,29 @@
         --danger-soft-hover: light-dark(var(--danger-soft-hover-light), var(--danger-soft-hover-dark));
         --warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
         --warn-border: light-dark(var(--warn-border-light), var(--warn-border-dark));
+        --warn-accent: light-dark(var(--warn-accent-light), var(--warn-accent-dark));
         --warn-text: light-dark(var(--warn-text-light), var(--warn-text-dark));
         --badge-warn-bg: light-dark(var(--badge-warn-bg-light), var(--badge-warn-bg-dark));
         --badge-warn-text: light-dark(var(--badge-warn-text-light), var(--badge-warn-text-dark));
-        --shadow: light-dark(var(--shadow-light), var(--shadow-dark));
         --neutral-btn: light-dark(var(--neutral-btn-light), var(--neutral-btn-dark));
         --neutral-btn-hover: light-dark(var(--neutral-btn-hover-light), var(--neutral-btn-hover-dark));
-        --toast-bg: light-dark(var(--toast-bg-light), var(--toast-bg-dark));
         --toggle-off: light-dark(var(--toggle-off-light), var(--toggle-off-dark));
+        --toast-bg: light-dark(var(--toast-bg-light), var(--toast-bg-dark));
+        --shadow: light-dark(var(--shadow-light), var(--shadow-dark));
       }
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: var(--bg);
+      font-family: 'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image: radial-gradient(ellipse 80% 420px at 50% -120px, var(--glow), transparent 70%);
+      background-repeat: no-repeat;
       color: var(--text);
       min-height: 100vh;
-      padding: 32px 20px 64px;
+      padding: 36px 20px 64px;
+      -webkit-font-smoothing: antialiased;
     }
 
     .is-dragging, .is-dragging * {
@@ -168,39 +199,92 @@
       margin: 0 auto;
     }
 
-    h1 {
-      font-size: 22px;
-      font-weight: 600;
-      margin-bottom: 6px;
+    /* ---------- Hero Header ---------- */
+
+    .hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .hero-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .hero-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      flex-shrink: 0;
+      box-shadow: 0 6px 18px -6px rgba(37, 99, 235, 0.45);
+    }
+
+    .hero h1 {
+      font-size: 21px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
     }
 
     .subtitle {
       color: var(--text-muted);
       font-size: 13px;
-      margin-bottom: 20px;
+      margin-top: 3px;
     }
 
-    .warning {
+    .version-pill {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+      border-radius: 999px;
+      padding: 4px 10px;
+      white-space: nowrap;
+    }
+
+    /* ---------- Subtle Info Notice ---------- */
+
+    .notice {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
       background: var(--warn-bg);
       border: 1px solid var(--warn-border);
+      border-left: 3px solid var(--warn-accent);
       border-radius: 10px;
-      padding: 12px 16px;
-      font-size: 13px;
+      padding: 11px 14px;
+      font-size: 12.5px;
       color: var(--warn-text);
-      margin-bottom: 16px;
+      margin-bottom: 18px;
       line-height: 1.5;
     }
+
+    .notice svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      margin-top: 2px;
+      color: var(--warn-accent);
+    }
+
+    /* ---------- Toolbar Card ---------- */
 
     .toolbar-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 14px;
       box-shadow: var(--shadow);
-      padding: 14px 16px;
+      padding: 14px;
       margin-bottom: 18px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
     }
 
     .toolbar-row {
@@ -210,51 +294,176 @@
       gap: 8px;
     }
 
-    .search-input {
-      flex: 1 1 200px;
+    .search-wrap {
+      position: relative;
+      flex: 1 1 220px;
       min-width: 0;
-      padding: 7px 11px;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 15px;
+      height: 15px;
+      color: var(--text-faint);
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 8px 12px 8px 34px;
       border: 1px solid var(--border);
-      border-radius: 7px;
-      background: var(--bg);
+      border-radius: 9px;
+      background: var(--input-bg);
       color: var(--text);
       font-size: 13px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+      outline: none;
     }
 
     .filter-select {
-      padding: 7px 10px;
+      padding: 8px 12px;
       border: 1px solid var(--border);
-      border-radius: 7px;
-      background: var(--bg);
+      border-radius: 9px;
+      background: var(--input-bg);
       color: var(--text);
       font-size: 13px;
+      cursor: pointer;
     }
 
-    .storage-meta {
+    .storage-box {
       margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
       font-size: 11.5px;
       color: var(--text-faint);
       white-space: nowrap;
     }
 
+    .storage-track {
+      width: 64px;
+      height: 5px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .storage-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    /* ---------- Buttons ---------- */
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s, border-color 0.12s, transform 0.06s;
+      white-space: nowrap;
+    }
+
+    .btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn:focus-visible,
+    .filter-select:focus-visible,
+    .inline-name-input:focus-visible,
+    .refresh-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+
+    .btn-neutral {
+      background: var(--neutral-btn);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-neutral:hover:not(:disabled) { background: var(--neutral-btn-hover); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.06); }
+
+    .btn-sep-bar,
+    .btn-sep-gap {
+      font-size: 11px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+    .btn-sep-bar:hover:not(:disabled),
+    .btn-sep-gap:hover:not(:disabled) { background: var(--accent-soft-hover); }
+
+    .btn-remove {
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-size: 12px;
+      padding: 5px 10px;
+    }
+    .btn-remove:hover:not(:disabled) { background: var(--danger-soft-hover); }
+
+    .btn-repair {
+      background: #f59e0b;
+      color: #14171f;
+      font-weight: 600;
+    }
+    .btn-repair:hover:not(:disabled) { background: #eab308; }
+
+    /* ---------- Cards ---------- */
+
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 14px;
       box-shadow: var(--shadow);
       overflow: hidden;
       margin-bottom: 18px;
     }
 
     .card-header {
-      padding: 13px 20px;
+      padding: 13px 18px;
       background: var(--surface-alt);
       border-bottom: 1px solid var(--border);
       font-weight: 600;
-      font-size: 12.5px;
+      font-size: 12px;
       color: var(--text-muted);
       text-transform: uppercase;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.06em;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -263,13 +472,13 @@
 
     .bar-badge {
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 600;
       text-transform: none;
       letter-spacing: 0;
       background: var(--accent-soft);
       color: var(--accent);
-      border-radius: 4px;
-      padding: 2px 8px;
+      border-radius: 999px;
+      padding: 2px 9px;
     }
 
     .bar-badge.local {
@@ -277,9 +486,12 @@
       color: var(--text-muted);
     }
 
+    /* ---------- Bookmark List & Quiet Inline Insert Slots ---------- */
+
     .bookmark-list {
       list-style: none;
       position: relative;
+      padding: 4px 0;
     }
 
     .bookmark-list[data-drop]::before,
@@ -317,29 +529,31 @@
     .bookmark-item {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 11px 18px;
-      border-bottom: 1px solid var(--border-subtle);
+      gap: 12px;
+      padding: 10px 18px;
+      margin: 0 8px;
+      border-radius: 10px;
       background: var(--surface);
-      transition: background 0.1s;
+      transition: background 0.12s;
       scroll-margin: 16px;
     }
 
-    .bookmark-item:last-child { border-bottom: none; }
     .bookmark-item:hover { background: var(--surface-hover); }
 
     .bookmark-item.is-separator {
       background: var(--surface-alt);
+      border: 1px dashed var(--border);
+      padding: 7px 18px;
     }
 
     .bookmark-item.is-lifted {
       position: relative;
       z-index: 10;
-      opacity: 0.94;
+      opacity: 0.96;
       scale: 1.015;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.22);
       pointer-events: none;
-      border-radius: 8px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
     }
 
     .bookmark-item:has(.drag-handle:focus-visible) {
@@ -352,18 +566,20 @@
       border: none;
       background: transparent;
       color: var(--text-faint);
-      font-size: 15px;
+      font-size: 14px;
       line-height: 1;
       padding: 6px 4px;
-      border-radius: 4px;
+      border-radius: 6px;
       cursor: grab;
       touch-action: none;
       -webkit-user-select: none;
       user-select: none;
       flex-shrink: 0;
-      opacity: 0.65;
-      transition: background 0.1s, opacity 0.1s, color 0.1s;
+      opacity: 0.45;
+      transition: background 0.12s, opacity 0.12s, color 0.12s;
     }
+
+    .bookmark-item:hover .drag-handle { opacity: 0.85; }
 
     .drag-handle:is(:hover, :focus-visible) {
       background: var(--neutral-btn);
@@ -379,22 +595,32 @@
     }
 
     .drag-handle:disabled {
-      opacity: 0.25;
+      opacity: 0.2;
       cursor: default;
+    }
+
+    .favicon-frame {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border-subtle);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
     }
 
     .favicon {
       width: 16px;
       height: 16px;
-      flex-shrink: 0;
-      border-radius: 2px;
+      border-radius: 3px;
     }
 
     .favicon-placeholder {
-      width: 16px;
-      height: 16px;
-      background: var(--neutral-btn);
-      border-radius: 2px;
+      width: 14px;
+      height: 14px;
+      background: var(--border);
+      border-radius: 4px;
       flex-shrink: 0;
     }
 
@@ -403,10 +629,11 @@
       min-width: 0;
       display: flex;
       flex-direction: column;
+      gap: 1px;
     }
 
     .bookmark-meta {
-      font-size: 11px;
+      font-size: 11.5px;
       color: var(--text-faint);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -414,7 +641,8 @@
     }
 
     .bookmark-name {
-      font-size: 14px;
+      font-size: 13.5px;
+      font-weight: 500;
       color: var(--text);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -424,32 +652,124 @@
     .bookmark-name.hidden-label {
       color: var(--text-muted);
       font-style: italic;
+      font-weight: 400;
+    }
+
+    .sep-preview {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+
+    .sep-preview-line {
+      width: 2px;
+      height: 16px;
+      border-radius: 1px;
+      background: var(--text-faint);
+    }
+
+    .sep-preview-gap {
+      width: 18px;
+      height: 10px;
+      border-radius: 3px;
+      border: 1px dashed var(--text-faint);
+      opacity: 0.6;
     }
 
     .separator-label {
-      font-size: 12px;
+      font-size: 12.5px;
+      font-weight: 500;
       color: var(--text-muted);
-      font-style: italic;
     }
 
     .separator-type-badge {
       font-size: 11px;
+      font-weight: 500;
       background: var(--accent-soft);
       color: var(--accent);
-      border-radius: 4px;
-      padding: 2px 8px;
+      border-radius: 999px;
+      padding: 2px 9px;
       white-space: nowrap;
     }
 
     .separator-outdated-badge,
     .missing-name-label {
       font-size: 11px;
+      font-weight: 500;
       background: var(--badge-warn-bg);
       color: var(--badge-warn-text);
-      border-radius: 4px;
-      padding: 2px 8px;
+      border-radius: 999px;
+      padding: 2px 9px;
       white-space: nowrap;
     }
+
+    /* Quiet separator insert row: thin hairline at rest, pills appear on hover or keyboard focus */
+    .add-sep-area {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 12px;
+      margin: 0 22px;
+      overflow: hidden;
+      transition: height 0.14s ease;
+    }
+
+    .add-sep-area::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1px;
+      background: var(--border-subtle);
+      transition: background 0.14s;
+    }
+
+    .add-sep-controls {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 8px;
+      background: var(--surface);
+      opacity: 0;
+      transform: scale(0.96);
+      transition: opacity 0.14s ease, transform 0.14s ease;
+    }
+
+    .add-sep-area:is(:hover, :focus-within),
+    .add-sep-area.always-visible {
+      height: 30px;
+    }
+
+    .add-sep-area:is(:hover, :focus-within)::before {
+      background: color-mix(in srgb, var(--accent) 40%, transparent);
+    }
+
+    .add-sep-area:is(:hover, :focus-within) .add-sep-controls,
+    .add-sep-area.always-visible .add-sep-controls {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    @media (hover: none) {
+      .add-sep-area { height: 30px; }
+      .add-sep-controls { opacity: 0.9; transform: scale(1); }
+    }
+
+    .add-sep-label {
+      font-size: 11px;
+      color: var(--text-faint);
+      margin-right: 2px;
+    }
+
+    /* ---------- Actions & Toggle Switch ---------- */
 
     .actions {
       display: flex;
@@ -458,18 +778,19 @@
       flex-shrink: 0;
     }
 
-    /* Toggle Switch */
     .toggle-label {
-      font-size: 12px;
-      color: var(--text-muted);
+      font-size: 11.5px;
+      color: var(--text-faint);
       white-space: nowrap;
+      min-width: 50px;
+      text-align: right;
     }
 
     .toggle {
       position: relative;
       display: inline-block;
-      width: 40px;
-      height: 22px;
+      width: 38px;
+      height: 21px;
     }
 
     .toggle input {
@@ -486,90 +807,38 @@
     }
 
     .toggle input:disabled + .toggle-slider {
-      opacity: 0.6;
+      opacity: 0.55;
       cursor: wait;
     }
 
     .toggle-slider {
       position: absolute;
       cursor: pointer;
-      top: 0; left: 0; right: 0; bottom: 0;
+      inset: 0;
       background: var(--toggle-off);
-      border-radius: 22px;
-      transition: background 0.2s;
+      border-radius: 999px;
+      transition: background 0.2s ease;
     }
 
-    .toggle-slider:before {
+    .toggle-slider::before {
       content: '';
       position: absolute;
-      width: 16px;
-      height: 16px;
+      width: 15px;
+      height: 15px;
       left: 3px;
-      bottom: 3px;
+      top: 3px;
       background: #fff;
       border-radius: 50%;
-      transition: transform 0.2s;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    input:checked + .toggle-slider { background: var(--accent); }
-    input:checked + .toggle-slider:before { transform: translateX(18px); }
-
-    .btn {
-      font-size: 12px;
-      padding: 5px 11px;
-      border-radius: 6px;
-      border: none;
-      cursor: pointer;
-      font-weight: 500;
-      transition: background 0.1s;
-      white-space: nowrap;
+    input:checked + .toggle-slider {
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
     }
-
-    .btn:focus-visible,
-    .search-input:focus-visible,
-    .filter-select:focus-visible,
-    .inline-name-input:focus-visible,
-    .refresh-btn:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
+    input:checked + .toggle-slider::before {
+      transform: translateX(17px);
     }
-
-    .btn:disabled {
-      opacity: 0.55;
-      cursor: wait;
-    }
-
-    .btn-sep-bar,
-    .btn-sep-gap {
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
-    .btn-sep-bar:hover,
-    .btn-sep-gap:hover { background: var(--accent-soft-hover); }
-
-    .btn-remove {
-      background: var(--danger-soft);
-      color: var(--danger);
-    }
-    .btn-remove:hover { background: var(--danger-soft-hover); }
-
-    .btn-repair {
-      background: #f9ab00;
-      color: #202124;
-    }
-    .btn-repair:hover { background: #e89c00; }
-
-    .btn-neutral {
-      background: var(--neutral-btn);
-      color: var(--text);
-    }
-    .btn-neutral:hover { background: var(--neutral-btn-hover); }
-
-    .btn-primary {
-      background: var(--accent);
-      color: #fff;
-    }
-    .btn-primary:hover { filter: brightness(0.92); }
 
     .inline-name-form {
       display: flex;
@@ -578,18 +847,19 @@
     }
 
     .inline-name-input {
-      width: 150px;
-      padding: 4px 8px;
+      width: 160px;
+      padding: 5px 9px;
       border: 1px solid var(--border);
-      border-radius: 6px;
-      font-size: 12px;
-      background: var(--bg);
+      border-radius: 7px;
+      font-size: 12.5px;
+      background: var(--input-bg);
       color: var(--text);
     }
 
     .repair-banner {
       background: var(--warn-bg);
       border: 1px solid var(--warn-border);
+      border-left: 3px solid var(--warn-accent);
       border-radius: 10px;
       padding: 12px 16px;
       font-size: 13px;
@@ -602,42 +872,31 @@
       gap: 10px;
     }
 
-    .add-sep-area {
-      padding: 7px 18px;
-      border-bottom: 1px solid var(--border-subtle);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      background: var(--surface);
-    }
-
-    .add-sep-label {
-      font-size: 11.5px;
-      color: var(--text-faint);
-      flex: 1;
-    }
-
     .refresh-btn {
-      display: block;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
       width: 100%;
-      padding: 10px;
-      text-align: center;
+      padding: 11px;
       background: none;
       border: none;
       cursor: pointer;
       color: var(--accent);
+      font-family: inherit;
       font-size: 13px;
       font-weight: 500;
+      transition: background 0.12s;
     }
+    .refresh-btn svg { width: 14px; height: 14px; }
     .refresh-btn:hover { background: var(--surface-hover); }
 
     .loading {
-      padding: 24px;
+      padding: 28px 20px;
       text-align: center;
       color: var(--text-muted);
-      font-size: 14px;
+      font-size: 13.5px;
     }
-
     .loading.error { color: var(--danger); }
 
     .status-msg {
@@ -646,12 +905,14 @@
       right: 24px;
       background: var(--toast-bg);
       color: #fff;
-      padding: 10px 20px;
-      border-radius: 8px;
+      padding: 10px 18px;
+      border-radius: 10px;
       font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
       opacity: 0;
       transform: translateY(10px);
-      transition: all 0.25s;
+      transition: opacity 0.22s ease, transform 0.22s ease;
       pointer-events: none;
       z-index: 10000;
     }
@@ -670,33 +931,33 @@
       max-width: 420px;
       width: calc(100% - 32px);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 22px;
+      border-radius: 14px;
+      padding: 24px;
       background: var(--surface);
       color: var(--text);
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.3);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
     }
 
-    dialog:modal {
-      overscroll-behavior: contain;
-    }
+    dialog:modal { overscroll-behavior: contain; }
 
     dialog::backdrop {
-      background: rgba(0, 0, 0, 0.45);
+      background: rgba(8, 10, 16, 0.55);
+      backdrop-filter: blur(2px);
       overflow: hidden;
       overscroll-behavior: contain;
     }
 
     dialog h2 {
       font-size: 17px;
-      margin-bottom: 10px;
+      font-weight: 600;
+      margin-bottom: 8px;
     }
 
     dialog p {
       font-size: 13.5px;
       color: var(--text-muted);
-      line-height: 1.5;
-      margin-bottom: 18px;
+      line-height: 1.55;
+      margin-bottom: 20px;
     }
 
     .dialog-actions {
@@ -727,25 +988,44 @@
     }
 
     .author-link {
-      color: var(--text-faint);
+      color: var(--text-muted);
       text-decoration: none;
+      font-weight: 500;
     }
     .author-link:hover { color: var(--accent); }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>📌 Bookmark Bar Manager</h1>
-    <p class="subtitle">Texte pro Lesezeichen ausblenden · Trenner einfügen · Reihenfolge ordnen · Sync über deine Geräte</p>
+    <header class="hero">
+      <div class="hero-brand">
+        <img src="icons/icon48.png" alt="" class="hero-icon">
+        <div>
+          <h1>Bookmark Bar Manager</h1>
+          <p class="subtitle">Namen pro Lesezeichen ausblenden · iconfreie Trenner · Sortieren &amp; Sync</p>
+        </div>
+      </div>
+      <span class="version-pill" id="version">v1.2.0</span>
+    </header>
 
-    <div class="warning">
-      <strong>Hinweis:</strong> Deine originalen Lesezeichen-Namen werden über dein Google-Konto (Chrome Sync) gesichert.
-      Stelle vor einer Deinstallation alle Texte wieder her oder exportiere unten ein JSON-Backup.
+    <div class="notice">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"></circle>
+        <path d="M12 16v-4"></path>
+        <path d="M12 8h.01"></path>
+      </svg>
+      <span><strong>Gut zu wissen:</strong> Deine originalen Namen werden in Chrome Sync gesichert. Vor einer Deinstallation am besten auf <em>Alle einblenden</em> klicken oder ein Backup exportieren.</span>
     </div>
 
     <div class="toolbar-card">
       <div class="toolbar-row">
-        <input type="search" id="search-input" class="search-input" placeholder="Lesezeichen oder Domain suchen…" aria-label="Lesezeichen durchsuchen">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input type="search" id="search-input" class="search-input" placeholder="Lesezeichen oder Domain suchen…" aria-label="Lesezeichen durchsuchen">
+        </div>
         <select id="filter-select" class="filter-select" aria-label="Nach Status filtern">
           <option value="all">Alle anzeigen</option>
           <option value="hidden">Ausgeblendet</option>
@@ -755,27 +1035,45 @@
         </select>
       </div>
       <div class="toolbar-row">
-        <button type="button" class="btn btn-neutral" id="hide-all-btn">Alle ausblenden</button>
-        <button type="button" class="btn btn-neutral" id="show-all-btn">Alle einblenden</button>
-        <button type="button" class="btn btn-neutral" id="export-btn">Backup exportieren</button>
-        <button type="button" class="btn btn-neutral" id="import-btn">Backup importieren</button>
+        <button type="button" class="btn btn-neutral" id="hide-all-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+          <span>Alle ausblenden</span>
+        </button>
+        <button type="button" class="btn btn-neutral" id="show-all-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Alle einblenden</span>
+        </button>
+        <button type="button" class="btn btn-neutral" id="export-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          <span>Backup</span>
+        </button>
+        <button type="button" class="btn btn-neutral" id="import-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+          <span>Import</span>
+        </button>
         <input type="file" id="import-file" class="hidden-input" accept="application/json,.json">
-        <span id="storage-meta" class="storage-meta"></span>
+        <div class="storage-box" title="Belegter Chrome-Sync-Speicher">
+          <div class="storage-track" aria-hidden="true"><div class="storage-fill" id="storage-fill"></div></div>
+          <span id="storage-meta"></span>
+        </div>
       </div>
     </div>
 
     <div id="bars-container">
       <div class="card">
-        <div class="card-header">Bookmarks Leiste</div>
+        <div class="card-header">Lesezeichenleiste</div>
         <div class="loading">Lade Bookmarks…</div>
       </div>
     </div>
 
     <div class="card">
-      <button type="button" class="refresh-btn" id="refresh-btn">↻ Aktualisieren</button>
+      <button type="button" class="refresh-btn" id="refresh-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+        <span>Aktualisieren</span>
+      </button>
     </div>
 
-    <footer>Bookmark Bar Manager <span id="version">v1.2.0</span> · <a href="https://www.rieker.one" target="_blank" rel="noopener noreferrer" class="author-link">Eugen Rieker</a></footer>
+    <footer>Bookmark Bar Manager · <a href="https://www.rieker.one" target="_blank" rel="noopener noreferrer" class="author-link">Eugen Rieker</a></footer>
   </div>
 
   <dialog id="confirm-dialog" aria-labelledby="confirm-title">
