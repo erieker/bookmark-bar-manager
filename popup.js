@@ -4,6 +4,8 @@
 
 let statusTimer = null;
 let busy = false;
+let currentWindowId = null;
+let hiddenCount = 0;
 
 function t(key, ...subs) {
   if (chrome.i18n && typeof chrome.i18n.getMessage === 'function') {
@@ -47,18 +49,33 @@ function barLabel(bar) {
   return bar.title;
 }
 
+function setActionButtonsDisabled(disabled) {
+  ['add-sep-bar', 'add-sep-dot', 'add-sep-gap', 'add-sep-wide'].forEach((id) => {
+    const btn = document.getElementById(id);
+    if (btn) btn.disabled = disabled;
+  });
+  const restoreBtn = document.getElementById('restore-all');
+  if (restoreBtn) restoreBtn.disabled = disabled || hiddenCount === 0;
+}
+
 async function initPopupState() {
+  if (chrome.windows && chrome.windows.getCurrent) {
+    chrome.windows.getCurrent((win) => {
+      void chrome.runtime.lastError;
+      if (win && typeof win.id === 'number') currentWindowId = win.id;
+    });
+  }
   try {
     const data = await sendMsg({ action: 'getBookmarks' });
     const bars = Array.isArray(data && data.bars) ? data.bars : [];
 
-    const hiddenCount = bars.reduce(
+    hiddenCount = bars.reduce(
       (sum, bar) => sum + bar.items.filter((item) => item.isHidden).length,
       0
     );
 
     const restoreBtn = document.getElementById('restore-all');
-    restoreBtn.disabled = hiddenCount === 0;
+    restoreBtn.disabled = busy || hiddenCount === 0;
 
     const hintEl = document.querySelector('.shortcut-hint');
     if (hintEl) {
@@ -86,6 +103,7 @@ async function initPopupState() {
 async function addAtEnd(type) {
   if (busy) return;
   busy = true;
+  setActionButtonsDisabled(true);
   try {
     const data = await sendMsg({ action: 'getBookmarks' });
     const bars = Array.isArray(data && data.bars) ? data.bars : [];
@@ -109,12 +127,14 @@ async function addAtEnd(type) {
     showStatus(t('statusErrorPrefix', err.message), true);
   } finally {
     busy = false;
+    setActionButtonsDisabled(false);
   }
 }
 
 async function restoreAll() {
   if (busy) return;
   busy = true;
+  setActionButtonsDisabled(true);
   try {
     const res = await sendMsg({ action: 'showAllText' });
     const msg = t('statusShowAllDone', res.restored) + (res.failed ? t('statusFailedSuffix', res.failed) : '');
@@ -124,6 +144,7 @@ async function restoreAll() {
     showStatus(t('statusErrorPrefix', err.message), true);
   } finally {
     busy = false;
+    setActionButtonsDisabled(false);
   }
 }
 
@@ -132,18 +153,35 @@ document.addEventListener('DOMContentLoaded', () => {
   const versionEl = document.getElementById('version');
   if (versionEl) versionEl.textContent = 'v' + chrome.runtime.getManifest().version;
   document.getElementById('open-options').addEventListener('click', () => {
-    chrome.runtime.openOptionsPage(() => window.close());
+    chrome.runtime.openOptionsPage(() => {
+      void chrome.runtime.lastError;
+      window.close();
+    });
   });
   document.getElementById('open-sidepanel').addEventListener('click', () => {
     if (!chrome.sidePanel || !chrome.sidePanel.open) {
-      chrome.runtime.openOptionsPage(() => window.close());
+      chrome.runtime.openOptionsPage(() => {
+        void chrome.runtime.lastError;
+        window.close();
+      });
+      return;
+    }
+    const openFor = (windowId) => {
+      chrome.sidePanel.open({ windowId }).then(() => window.close(), () => {
+        showStatus(t('statusErrorPrefix', t('errSidePanelUnavailable')), true);
+      });
+    };
+    if (typeof currentWindowId === 'number') {
+      openFor(currentWindowId);
       return;
     }
     chrome.windows.getCurrent((win) => {
+      void chrome.runtime.lastError;
       if (win && typeof win.id === 'number') {
-        chrome.sidePanel.open({ windowId: win.id }).then(() => window.close(), () => {
-          showStatus(t('statusErrorPrefix', 'Side panel unavailable'), true);
-        });
+        currentWindowId = win.id;
+        openFor(win.id);
+      } else {
+        showStatus(t('statusErrorPrefix', t('errSidePanelUnavailable')), true);
       }
     });
   });

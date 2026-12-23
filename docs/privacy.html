@@ -59,12 +59,18 @@
       <li>die <strong>URL (Adresse)</strong> dieses Lesezeichens und</li>
       <li>den <strong>ursprünglichen Namen (Titel)</strong> dieses Lesezeichens.</li>
     </ul>
-    <p>Zusätzlich wird lokal auf deinem Gerät eine kleine Zuordnung pro Lesezeichen-ID gespeichert (um doppelte URLs mit verschiedenen Namen zuverlässig auseinanderzuhalten) sowie Statuswerte, ob die Trenner-Favicons bereits einmal geladen wurden.</p>
+    <p>Zusätzlich werden gespeichert:</p>
+    <ul>
+      <li><strong>versteckte Ordnernamen</strong> lokal auf diesem Gerät (da Ordner keine URL für den geräteübergreifenden Abgleich haben),</li>
+      <li>eine kleine <strong>Zuordnung pro Lesezeichen-ID</strong> lokal (um doppelte URLs mit verschiedenen Namen auseinanderzuhalten),</li>
+      <li><strong>Statuswerte</strong>, ob die jeweiligen Trenner-Favicons (<code>bar</code>, <code>dot</code>, <code>gap</code>, <code>wide</code>) bereits einmal geladen wurden, sowie</li>
+      <li>die optionale <strong>Tastenkürzel-Einstellung</strong> (<code>bbm_settings</code>, an/aus) in <code>chrome.storage.sync</code>.</li>
+    </ul>
 
     <h3>Wie Daten gespeichert und übertragen werden</h3>
     <ul>
-      <li><strong>Chrome Sync (<code>chrome.storage.sync</code>):</strong> URL und ursprünglicher Titel ausgeblendeter Lesezeichen werden über deinen Browser im Google-Konto-Sync gespeichert und zwischen deinen eigenen angemeldeten Chrome-Geräten synchronisiert. Die Übertragung erfolgt ausschließlich über Googles Chrome-Sync-Infrastruktur.</li>
-      <li><strong>Lokaler Speicher (<code>chrome.storage.local</code>):</strong> Die gerätespezifische ID-Zuordnung und Cache-Flags bleiben ausschließlich lokal auf deinem Gerät.</li>
+      <li><strong>Chrome Sync (<code>chrome.storage.sync</code>):</strong> URL und ursprünglicher Titel ausgeblendeter Lesezeichen sowie die optionale Tastenkürzel-Einstellung werden über deinen Browser im Google-Konto-Sync gespeichert und zwischen deinen eigenen angemeldeten Chrome-Geräten synchronisiert. Die Übertragung erfolgt ausschließlich über Googles Chrome-Sync-Infrastruktur.</li>
+      <li><strong>Lokaler Speicher (<code>chrome.storage.local</code>):</strong> Versteckte Ordnernamen, die gerätespezifische ID-Zuordnung und Cache-Flags bleiben ausschließlich lokal auf deinem Gerät.</li>
       <li><strong>Favicons (<code>favicon</code>-Berechtigung):</strong> Website-Symbole werden ausschließlich innerhalb der Einstellungsseite aus dem lokalen Favicon-Cache von Chrome geladen.</li>
       <li><strong>Statische Trenner-Seiten:</strong> Neue Trenner verweisen auf die statischen, trackingfreien HTML-Seiten <code>bar.html</code>, <code>dot.html</code>, <code>gap.html</code> und <code>wide.html</code> auf GitHub Pages, damit Chrome die passenden Trenner-Favicons ohne Erweiterungs-Icon anzeigt. Diese Seiten setzen keine Cookies, laden keine externen Ressourcen und erfassen keine Nutzerdaten.</li>
       <li><strong>Kein eigener Server:</strong> Die Erweiterung selbst baut keine Netzwerkverbindungen zu Servern des Entwicklers oder von Drittanbietern auf (<code>connect-src 'none'</code>).</li>
@@ -95,12 +101,18 @@
       <li>the bookmark's <strong>URL</strong>, and</li>
       <li>the bookmark's <strong>original title</strong>.</li>
     </ul>
-    <p>A small per-device ID mapping (to reliably distinguish duplicate URLs with different titles) and one-time separator cache flags are kept strictly on your local device.</p>
+    <p>Additionally stored:</p>
+    <ul>
+      <li><strong>hidden folder names</strong> locally on this device (since folders have no URL for cross-device matching),</li>
+      <li>a small <strong>per-device ID mapping</strong> (to distinguish duplicate URLs with different titles),</li>
+      <li>one-time <strong>separator cache flags</strong> indicating whether each separator favicon (<code>bar</code>, <code>dot</code>, <code>gap</code>, <code>wide</code>) has been cached, and</li>
+      <li>the opt-in <strong>keyboard shortcuts preference</strong> (<code>bbm_settings</code>, on/off) in <code>chrome.storage.sync</code>.</li>
+    </ul>
 
     <h3>How Data Is Stored and Transmitted</h3>
     <ul>
-      <li><strong>Chrome Sync (<code>chrome.storage.sync</code>):</strong> URLs and original titles of hidden bookmarks are saved in your browser's Chrome Sync storage so they can be restored across your own signed-in Chrome devices, transmitted solely through Google's Chrome Sync infrastructure.</li>
-      <li><strong>Local storage (<code>chrome.storage.local</code>):</strong> The per-device ID mapping and cache flags remain strictly on your device.</li>
+      <li><strong>Chrome Sync (<code>chrome.storage.sync</code>):</strong> URLs and original titles of hidden bookmarks plus the opt-in keyboard shortcuts toggle are saved in your browser's Chrome Sync storage so they can be restored across your own signed-in Chrome devices, transmitted solely through Google's Chrome Sync infrastructure.</li>
+      <li><strong>Local storage (<code>chrome.storage.local</code>):</strong> Hidden folder names, the per-device ID mapping, and cache flags remain strictly on your device.</li>
       <li><strong>Favicons (<code>favicon</code> permission):</strong> Existing website icons are read directly from Chrome's local favicon cache to display them inside the settings page.</li>
       <li><strong>Static separator pages:</strong> Separators point to four static, tracking-free HTML pages (<code>bar.html</code>, <code>dot.html</code>, <code>gap.html</code>, and <code>wide.html</code>) hosted on GitHub Pages so Chrome renders clean separator favicons without showing the extension's icon. These pages set no cookies, load no external resources, and collect no data.</li>
       <li><strong>No developer servers:</strong> The extension enforces <code>connect-src 'none'</code> and makes no API or tracking requests.</li>

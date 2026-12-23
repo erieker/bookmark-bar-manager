@@ -31,8 +31,8 @@
       --text-dark: #eef1f7;
       --text-muted-light: #5c6473;
       --text-muted-dark: #9ba3b4;
-      --text-faint-light: #818999;
-      --text-faint-dark: #747d90;
+      --text-faint-light: #666e7e;
+      --text-faint-dark: #858ea2;
 
       --accent-light: #2563eb;
       --accent-dark: #7aa7ff;
@@ -364,6 +364,10 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
+      cursor: pointer;
+    }
+
+    .pref-toggle-text {
       cursor: pointer;
     }
 
@@ -954,14 +958,8 @@
     }
 
     @media (hover: none) {
-      .add-sep-area { height: 30px; }
+      .add-sep-area { min-height: 30px; height: auto; padding: 3px 0; }
       .add-sep-controls { opacity: 0.9; transform: scale(1); }
-    }
-
-    .add-sep-label {
-      font-size: 11px;
-      color: var(--text-faint);
-      margin-right: 2px;
     }
 
     /* ---------- Actions & Toggle Switch ---------- */
@@ -1221,10 +1219,19 @@
       .toolbar-card { padding: 10px; gap: 8px; margin-bottom: 12px; }
       .btn { padding: 5px 9px; font-size: 11.5px; }
       .storage-box { margin-left: 0; width: 100%; justify-content: flex-end; }
-      .bookmark-item { padding: 8px 10px; margin: 0 4px; gap: 8px; }
+      .bookmark-item { flex-wrap: wrap; padding: 8px 10px; margin: 0 4px; gap: 8px; }
       .favicon-frame { width: 26px; height: 26px; }
       .toggle-label { display: none; }
-      .inline-name-input { width: 108px; }
+      .inline-editor-wrap { width: 100%; }
+      .inline-name-form { flex-wrap: wrap; justify-content: flex-end; width: 100%; }
+      .inline-name-input { flex: 1 1 140px; width: auto; min-width: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
@@ -1294,10 +1301,10 @@
       <div class="toolbar-pref-row">
         <div class="pref-toggle">
           <label class="toggle" data-i18n-title="shortcutsToggleHint" title="Alt+Shift+B (line), Alt+Shift+G (space), Alt+Shift+M (side panel)">
-            <input type="checkbox" id="shortcuts-toggle" data-i18n-aria-label="shortcutsToggleLabel" aria-label="Keyboard shortcuts">
+            <input type="checkbox" id="shortcuts-toggle">
             <span class="toggle-slider"></span>
           </label>
-          <span data-i18n="shortcutsToggleLabel">Keyboard shortcuts</span>
+          <label for="shortcuts-toggle" class="pref-toggle-text" data-i18n="shortcutsToggleLabel">Keyboard shortcuts</label>
         </div>
         <span class="pref-hint" data-i18n="shortcutsToggleHint">Alt+Shift+B (line), Alt+Shift+G (space), Alt+Shift+M (side panel)</span>
       </div>

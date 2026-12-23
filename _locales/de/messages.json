@@ -24,11 +24,11 @@
   "importBtn": { "message": "Import" },
   "storageTitle": { "message": "Belegter Chrome-Sync-Speicher" },
   "refreshBtn": { "message": "Aktualisieren" },
-  "loadingBookmarks": { "message": "Lade Bookmarks…" },
+  "loadingBookmarks": { "message": "Lade Lesezeichen…" },
   "defaultBarTitle": { "message": "Lesezeichenleiste" },
   "badgeAccount": { "message": "Google-Konto" },
   "badgeLocal": { "message": "Lokal (dieses Gerät)" },
-  "emptyBar": { "message": "Keine Bookmarks in dieser Leiste." },
+  "emptyBar": { "message": "Keine Lesezeichen in dieser Leiste." },
   "emptyFilter": { "message": "Keine Treffer für den aktuellen Filter." },
 
   "dialogConfirmTitle": { "message": "Aktion bestätigen" },
@@ -129,6 +129,8 @@
   "suggestChip": { "message": "Vorschlag: $1" },
   "undoBtn": { "message": "Rückgängig" },
   "statusUndone": { "message": "Rückgängig gemacht" },
+  "statusFilterCleared": { "message": "Filter zurückgesetzt, um den Eintrag anzuzeigen" },
+  "inlineNameAria": { "message": "Neuer Name für $1" },
   "statusDotAdded": { "message": "Punkt eingefügt" },
   "statusWideAdded": { "message": "Breiter Leerraum eingefügt" },
   "popupRestoreAll": { "message": "Alle Texte einblenden" },
@@ -156,5 +158,6 @@
   "errInvalidBackup": { "message": "Ungültige Backup-Datei" },
   "errInvalidBackupEntries": { "message": "Backup-Einträge ungültig oder zu groß" },
   "errUnknownAction": { "message": "Unbekannte Aktion" },
-  "errUntrustedSender": { "message": "Absender nicht erlaubt" }
+  "errUntrustedSender": { "message": "Absender nicht erlaubt" },
+  "errSidePanelUnavailable": { "message": "Seitenleiste nicht verfügbar" }
 }
