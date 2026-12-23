@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Bookmark Bar Manager</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#f5f6f8, #181a1f);
+      --surface: light-dark(#ffffff, #22252b);
+      --border: light-dark(#e6e8ec, #353a44);
+      --text: light-dark(#202124, #e8eaed);
+      --muted: light-dark(#5f6368, #a6adb8);
+      --accent: light-dark(#2563eb, #66a3ff);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 48px 20px;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 36px;
+    }
+    h1 { font-size: 28px; margin-bottom: 8px; }
+    .lead { color: var(--muted); font-size: 15px; margin-bottom: 24px; }
+    h2 { font-size: 18px; margin: 24px 0 10px; }
+    ul { padding-left: 20px; color: var(--muted); }
+    li { margin-bottom: 6px; }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 28px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+    a { color: var(--accent); text-decoration: none; font-weight: 500; }
+    a:hover { text-decoration: underline; }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Bookmark Bar Manager</h1>
+    <p class="lead">Hide bookmark names per item, add clean visual separators without extension icons, reorder items, and keep original names backed up across devices.</p>
+
+    <h2>Highlights</h2>
+    <ul>
+      <li>Per-bookmark toggle to hide or restore names safely</li>
+      <li>Clean vertical hairline and blank space separators (hosted as static pages so they never break on reinstall)</li>
+      <li>Supports both Google account-synced and local-only bookmarks bars</li>
+      <li>JSON backup export/import, search &amp; filters, drag-and-drop and keyboard reordering</li>
+      <li>No external backend, no ads, no analytics, no tracking</li>
+    </ul>
+
+    <div class="links">
+      <a href="privacy.html">Datenschutzerklärung / Privacy Policy</a>
+      <a href="https://github.com/erieker/bookmark-bar-manager">GitHub Repository</a>
+      <a href="https://github.com/erieker/bookmark-bar-manager/issues">Support / Issues</a>
+    </div>
+  </main>
+  <footer>Bookmark Bar Manager · Eugen Rieker</footer>
+</body>
+</html>

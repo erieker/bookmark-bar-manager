@@ -1,0 +1,768 @@
+// Bookmark Bar Manager - Background Service Worker
+// Author: Eugen Rieker
+// Version: 1.2.0
+//
+// Storage (chrome.storage.sync):
+//   bbm_t_<hash>[_<n>]  { u: <bookmark url>, t: <first original title>, a?: [<titles>], m?: 1 }
+//                       one entry per hidden bookmark URL (with slot probing _1.._15 on rare 32-bit
+//                       hash collisions). Keeps `t` as a string for v1.0.7 compatibility; adds `a`
+//                       only when multiple hidden bookmarks share a URL with different titles.
+//   bbm_hidden_titles   { <id>: <title> }  legacy format up to v1.0.6, read only for migration.
+//                       Kept untouched so other devices can still migrate their own entries.
+// Storage (chrome.storage.local):
+//   bbm_local_titles        { <bookmark id>: { u: <url>, t: <title> } }  exact per-device mapping
+//                           so duplicate URLs with different titles survive manual reordering.
+//   bbm_sep_cached_<type>   true once each hosted separator page was opened once so Chrome caches its favicon.
+
+const ENTRY_PREFIX = 'bbm_t_';
+const LEGACY_KEY = 'bbm_hidden_titles';
+const LOCAL_TITLES_KEY = 'bbm_local_titles';
+const SEP_CACHED_KEYS = {
+  bar: 'bbm_sep_cached_bar_v1',
+  gap: 'bbm_sep_cached_gap_v1'
+};
+const MAX_COLLISION_SLOTS = 15;
+const SYNC_QUOTA_BYTES = 102400;
+const SYNC_MAX_ITEMS = 512;
+const BACKUP_FORMAT = 'bookmark-bar-manager-backup';
+const BACKUP_VERSION = 1;
+const MAX_BACKUP_URL_LEN = 2048;
+const MAX_BACKUP_TITLE_LEN = 300;
+const MAX_TITLES_PER_URL = 20;
+const ALLOWED_BACKUP_SCHEMES = new Set(['http:', 'https:', 'ftp:', 'file:']);
+const HOSTED_SEPARATOR_URLS = {
+  bar: 'https://erieker.github.io/bookmark-bar-manager/bar.html',
+  gap: 'https://erieker.github.io/bookmark-bar-manager/gap.html'
+};
+const LEGACY_SEPARATOR_TITLES = { bar: '|', gap: '  ' };
+const LEGACY_SEPARATOR_URL_RE = /^chrome-extension:\/\/[a-p]{32}\/separator\.html(?:[?#].*)?$/;
+
+// ---------- chrome API wrappers (always check lastError) ----------
+
+function call(fn, ...args) {
+  return new Promise((resolve, reject) => {
+    fn(...args, (result) => {
+      const err = chrome.runtime.lastError;
+      if (err) reject(new Error(err.message || String(err)));
+      else resolve(result);
+    });
+  });
+}
+
+const bm = {
+  tree: () => call(chrome.bookmarks.getTree.bind(chrome.bookmarks)),
+  children: (id) => call(chrome.bookmarks.getChildren.bind(chrome.bookmarks), id),
+  get: (id) => call(chrome.bookmarks.get.bind(chrome.bookmarks), id).then((r) => (r && r[0]) || null),
+  update: (id, changes) => call(chrome.bookmarks.update.bind(chrome.bookmarks), id, changes),
+  create: (props) => call(chrome.bookmarks.create.bind(chrome.bookmarks), props),
+  move: (id, dest) => call(chrome.bookmarks.move.bind(chrome.bookmarks), id, dest),
+  remove: (id) => call(chrome.bookmarks.remove.bind(chrome.bookmarks), id)
+};
+
+const sync = {
+  get: (keys) => call(chrome.storage.sync.get.bind(chrome.storage.sync), keys),
+  set: (items) => call(chrome.storage.sync.set.bind(chrome.storage.sync), items),
+  remove: (keys) => call(chrome.storage.sync.remove.bind(chrome.storage.sync), keys),
+  bytesInUse: (keys) => call(chrome.storage.sync.getBytesInUse.bind(chrome.storage.sync), keys)
+};
+
+const local = {
+  get: (keys) => call(chrome.storage.local.get.bind(chrome.storage.local), keys),
+  set: (items) => call(chrome.storage.local.set.bind(chrome.storage.local), items)
+};
+
+// ---------- serialize all state changes (S3) ----------
+
+let queue = Promise.resolve();
+function serialized(task) {
+  const run = queue.then(task, task);
+  queue = run.catch(() => {});
+  return run;
+}
+
+// ---------- key / entry helpers ----------
+
+// FNV-1a 32 bit, stable short key for a URL. Collisions probe suffixes _1.._15.
+function urlKey(url) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < url.length; i++) {
+    h ^= url.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return ENTRY_PREFIX + h.toString(16).padStart(8, '0');
+}
+
+function hashSlots(url) {
+  const base = urlKey(url);
+  const slots = [base];
+  for (let i = 1; i <= MAX_COLLISION_SLOTS; i++) slots.push(`${base}_${i}`);
+  return slots;
+}
+
+function entryTitles(entry) {
+  if (!entry) return [];
+  if (Array.isArray(entry.a)) {
+    const clean = entry.a.filter((t) => typeof t === 'string' && t !== '');
+    if (clean.length > 0) return clean;
+  }
+  return (typeof entry.t === 'string' && entry.t !== '') ? [entry.t] : [];
+}
+
+function makeEntryValue(url, titles, legacyFlag) {
+  const value = { u: url, t: titles[0] };
+  if (titles.length > 1) value.a = titles;
+  if (legacyFlag) value.m = 1;
+  return value;
+}
+
+function allSame(list) {
+  return list.length <= 1 || list.every((v) => v === list[0]);
+}
+
+function parseSyncMap(all) {
+  const byUrl = new Map();
+  const usedKeys = new Set();
+  const allEntries = [];
+  for (const [k, v] of Object.entries(all)) {
+    if (!k.startsWith(ENTRY_PREFIX)) continue;
+    usedKeys.add(k);
+    if (v && typeof v.u === 'string' && entryTitles(v).length > 0) {
+      allEntries.push({ key: k, entry: v });
+      if (!byUrl.has(v.u)) byUrl.set(v.u, { key: k, entry: v });
+    }
+  }
+  const legacy = (all[LEGACY_KEY] && typeof all[LEGACY_KEY] === 'object') ? all[LEGACY_KEY] : {};
+  return { byUrl, usedKeys, allEntries, legacy };
+}
+
+function findSlotForUrl(url, usedKeys, byUrl) {
+  const existing = byUrl.get(url);
+  if (existing) return { key: existing.key, entry: existing.entry };
+  for (const slot of hashSlots(url)) {
+    if (!usedKeys.has(slot)) return { key: slot, entry: null };
+  }
+  throw new Error('Kein freier Speicherplatz für diese Adresse');
+}
+
+async function getLocalTitles() {
+  const data = await local.get(LOCAL_TITLES_KEY);
+  const raw = data[LOCAL_TITLES_KEY];
+  return (raw && typeof raw === 'object') ? { ...raw } : {};
+}
+
+function isSeparator(item) {
+  if (!item || typeof item.url !== 'string') return false;
+  return item.url === HOSTED_SEPARATOR_URLS.bar ||
+    item.url === HOSTED_SEPARATOR_URLS.gap ||
+    LEGACY_SEPARATOR_URL_RE.test(item.url);
+}
+
+function detectSeparatorType(item) {
+  if (item.url === HOSTED_SEPARATOR_URLS.bar) return 'bar';
+  if (item.url === HOSTED_SEPARATOR_URLS.gap) return 'gap';
+  if (item.title === LEGACY_SEPARATOR_TITLES.bar || item.title === '│') return 'bar';
+  if (typeof item.url === 'string' && /[?&]type=bar\b/.test(item.url)) return 'bar';
+  return 'gap';
+}
+
+function isOutdatedSeparator(item) {
+  if (!isSeparator(item)) return false;
+  const expectedUrl = HOSTED_SEPARATOR_URLS[detectSeparatorType(item)];
+  return item.url !== expectedUrl || item.title !== '';
+}
+
+function isValidId(id) {
+  return typeof id === 'string' && /^\d{1,12}$/.test(id);
+}
+
+function isHiddenCandidate(item) {
+  return !!item && !!item.url && item.title === '' && !isSeparator(item);
+}
+
+function isAllowedBackupUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || rawUrl.length === 0 || rawUrl.length > MAX_BACKUP_URL_LEN) {
+    return false;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    return ALLOWED_BACKUP_SCHEMES.has(parsed.protocol);
+  } catch (_) {
+    return false;
+  }
+}
+
+// ---------- bookmarks bars lookup (Chrome 134+ account & local bars) ----------
+
+async function getBars() {
+  const tree = await bm.tree();
+  const roots = (tree && tree[0] && tree[0].children) || [];
+  const barNodes = roots.filter((node) => node.folderType === 'bookmarks-bar');
+  if (barNodes.length > 0) {
+    // Show Google account (syncing) bar first, then local-only bar(s).
+    barNodes.sort((a, b) => Number(b.syncing === true) - Number(a.syncing === true));
+    return barNodes.map((node) => ({
+      id: node.id,
+      title: node.title || 'Lesezeichenleiste',
+      syncing: node.syncing === true ? true : (node.syncing === false ? false : null)
+    }));
+  }
+  // Fallback for older Chrome versions (< 134) without folderType.
+  const legacy = roots.find((node) => node.id === '1') || roots[0];
+  if (!legacy) throw new Error('Lesezeichenleiste nicht gefunden');
+  return [{
+    id: legacy.id,
+    title: legacy.title || 'Lesezeichenleiste',
+    syncing: null
+  }];
+}
+
+async function loadBarsWithItems() {
+  const bars = await getBars();
+  const childrenLists = await Promise.all(bars.map((bar) => bm.children(bar.id)));
+  const barsWithItems = bars.map((bar, i) => ({ ...bar, items: childrenLists[i] }));
+  const flatItems = childrenLists.flat();
+  return { bars: barsWithItems, flatItems };
+}
+
+// Only bookmarks that sit directly in one of the bookmarks bars may be touched (S5).
+async function getBarBookmarkContext(id) {
+  if (!isValidId(id)) throw new Error('Ungültige Lesezeichen-ID');
+  const { bars, flatItems } = await loadBarsWithItems();
+  const item = flatItems.find((entry) => entry.id === id) || null;
+  if (!item || !bars.some((bar) => bar.id === item.parentId)) {
+    throw new Error('Lesezeichen nicht in der Leiste gefunden');
+  }
+  return { item, bars, flatItems };
+}
+
+// ---------- duplicate-URL title resolution ----------
+
+// Assigns each currently hidden bookmark its original title.
+// Pass 1 uses exact per-device bookmark IDs (survives manual reordering).
+// Pass 2 assigns any remaining synced titles in bar order (cross-device & legacy migration).
+function resolveHiddenMap(flatItems, byUrl, localTitles) {
+  const resolved = new Map();
+  const remainingByUrl = new Map();
+
+  for (const item of flatItems) {
+    if (!isHiddenCandidate(item)) continue;
+    const rec = byUrl.get(item.url);
+    if (!rec) continue;
+    if (!remainingByUrl.has(item.url)) {
+      remainingByUrl.set(item.url, entryTitles(rec.entry).slice());
+    }
+    const localRec = localTitles[item.id];
+    if (localRec && localRec.u === item.url && typeof localRec.t === 'string' && localRec.t !== '') {
+      resolved.set(item.id, { title: localRec.t, fromLegacy: rec.entry.m === 1 });
+      const pool = remainingByUrl.get(item.url);
+      const idx = pool.indexOf(localRec.t);
+      if (idx >= 0) pool.splice(idx, 1);
+    }
+  }
+
+  for (const item of flatItems) {
+    if (!isHiddenCandidate(item) || resolved.has(item.id)) continue;
+    const rec = byUrl.get(item.url);
+    if (!rec) continue;
+    const pool = remainingByUrl.get(item.url) || [];
+    const fallback = entryTitles(rec.entry)[0];
+    const title = pool.length > 0 ? pool.shift() : fallback;
+    if (typeof title === 'string' && title !== '') {
+      resolved.set(item.id, { title, fromLegacy: rec.entry.m === 1 });
+    }
+  }
+
+  return resolved;
+}
+
+function findOrphanEntries(flatItems, allEntries) {
+  const hiddenUrls = new Set();
+  for (const item of flatItems) {
+    if (isHiddenCandidate(item)) hiddenUrls.add(item.url);
+  }
+  return allEntries
+    .filter(({ entry }) => !hiddenUrls.has(entry.u))
+    .map(({ key, entry }) => ({ key, url: entry.u, titles: entryTitles(entry) }));
+}
+
+// ---------- migration from v1.0.6 (keyed by ID) ----------
+// Runs idempotently against currently visible bar items whenever needed, so
+// late-arriving chrome.storage.sync data or account bookmarks are never skipped permanently.
+
+async function migrateBarItems(flatItems, byUrl, usedKeys, legacy) {
+  if (!legacy || typeof legacy !== 'object') return;
+  for (const item of flatItems) {
+    if (!isHiddenCandidate(item)) continue;
+    if (byUrl.has(item.url)) continue;
+    const legacyTitle = legacy[item.id];
+    if (typeof legacyTitle !== 'string' || legacyTitle === '') continue;
+    const { key, entry } = findSlotForUrl(item.url, usedKeys, byUrl);
+    if (entry) continue;
+    const migrated = makeEntryValue(item.url, [legacyTitle], true);
+    await sync.set({ [key]: migrated });
+    usedKeys.add(key);
+    byUrl.set(item.url, { key, entry: migrated });
+  }
+}
+
+function ensureMigrated() {
+  return serialized(async () => {
+    const [{ flatItems }, all] = await Promise.all([loadBarsWithItems(), sync.get(null)]);
+    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
+    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+  });
+}
+
+// ---------- separator favicon cache ----------
+
+async function warmSeparatorFavicon(type) {
+  const flagKey = SEP_CACHED_KEYS[type];
+  if (!flagKey) return;
+  const data = await local.get(flagKey);
+  if (data[flagKey]) return;
+  try {
+    await call(chrome.tabs.create.bind(chrome.tabs), {
+      url: HOSTED_SEPARATOR_URLS[type],
+      active: false
+    });
+    await local.set({ [flagKey]: true });
+  } catch (_) {
+    // Non-fatal: separator still works; Chrome caches its favicon once visited.
+  }
+}
+
+// ---------- core single-item helpers (called inside serialized blocks) ----------
+
+async function hideOneUnsafe(item, flatItems, byUrl, usedKeys, localTitles) {
+  if (!item.url) throw new Error('Ordner werden nicht unterstützt');
+  if (isSeparator(item)) throw new Error('Trenner haben keinen Text');
+  if (item.title === '') throw new Error('Kein Name zum Ausblenden vorhanden');
+
+  const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
+  const { key: slotKey, entry: prevSync } = findSlotForUrl(item.url, usedKeys, byUrl);
+
+  // Build the ordered list of titles for every hidden bookmark sharing this URL (including `item`).
+  const orderedTitles = [];
+  for (const candidate of flatItems) {
+    if (candidate.id === item.id) {
+      orderedTitles.push(item.title);
+    } else if (isHiddenCandidate(candidate) && candidate.url === item.url) {
+      const info = hiddenMap.get(candidate.id);
+      if (info && info.title) orderedTitles.push(info.title);
+    }
+  }
+  const nextTitles = allSame(orderedTitles) ? [orderedTitles[0]] : orderedTitles;
+  const nextSyncEntry = makeEntryValue(item.url, nextTitles, prevSync && prevSync.m === 1);
+  const prevLocal = Object.prototype.hasOwnProperty.call(localTitles, item.id) ? localTitles[item.id] : undefined;
+
+  // Save first, verify, then clear the bookmark title. Roll back cleanly on any failure.
+  await sync.set({ [slotKey]: nextSyncEntry });
+  try {
+    const check = await sync.get(slotKey);
+    if (!check[slotKey] || check[slotKey].u !== item.url || !entryTitles(check[slotKey]).includes(item.title)) {
+      throw new Error('Name konnte nicht gesichert werden');
+    }
+    localTitles[item.id] = { u: item.url, t: item.title };
+    await local.set({ [LOCAL_TITLES_KEY]: localTitles });
+    await bm.update(item.id, { title: '' });
+  } catch (err) {
+    if (prevSync) await sync.set({ [slotKey]: prevSync }).catch(() => {});
+    else await sync.remove(slotKey).catch(() => {});
+    if (prevLocal !== undefined) localTitles[item.id] = prevLocal;
+    else delete localTitles[item.id];
+    await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
+    throw err;
+  }
+
+  // Keep in-memory state consistent for batch loops.
+  item.title = '';
+  usedKeys.add(slotKey);
+  byUrl.set(item.url, { key: slotKey, entry: nextSyncEntry });
+}
+
+async function showOneUnsafe(item, flatItems, byUrl, localTitles) {
+  if (!item.url) throw new Error('Ordner werden nicht unterstützt');
+  if (item.title !== '') throw new Error('Lesezeichen hat bereits einen Namen, nichts geändert');
+
+  const rec = byUrl.get(item.url);
+  const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
+  const info = hiddenMap.get(item.id);
+  if (!rec || !info || !info.title) throw new Error('Kein gesicherter Name für diese Adresse');
+
+  await bm.update(item.id, { title: info.title });
+
+  if (Object.prototype.hasOwnProperty.call(localTitles, item.id)) {
+    delete localTitles[item.id];
+    await local.set({ [LOCAL_TITLES_KEY]: localTitles });
+  }
+
+  const remainingItems = flatItems.filter((other) =>
+    other.id !== item.id && isHiddenCandidate(other) && other.url === item.url
+  );
+  if (remainingItems.length === 0) {
+    await sync.remove(rec.key);
+    byUrl.delete(item.url);
+  } else {
+    const remainingTitles = remainingItems
+      .map((other) => {
+        const otherInfo = hiddenMap.get(other.id);
+        return otherInfo && otherInfo.title ? otherInfo.title : null;
+      })
+      .filter(Boolean);
+    if (remainingTitles.length > 0) {
+      const compactTitles = allSame(remainingTitles) ? [remainingTitles[0]] : remainingTitles;
+      const updatedEntry = makeEntryValue(item.url, compactTitles, rec.entry.m === 1);
+      await sync.set({ [rec.key]: updatedEntry });
+      byUrl.set(item.url, { key: rec.key, entry: updatedEntry });
+    }
+  }
+
+  item.title = info.title;
+}
+
+// ---------- actions ----------
+
+async function listBar() {
+  return serialized(async () => {
+    const [{ bars, flatItems }, all, localTitles, bytesUsed] = await Promise.all([
+      loadBarsWithItems(),
+      sync.get(null),
+      getLocalTitles(),
+      sync.bytesInUse(null).catch(() => 0)
+    ]);
+    const { byUrl, usedKeys, allEntries, legacy } = parseSyncMap(all);
+    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+    const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
+    const finalEntries = [...byUrl.values()];
+    const orphans = findOrphanEntries(flatItems, finalEntries);
+    const itemsUsed = usedKeys.size + (Object.prototype.hasOwnProperty.call(all, LEGACY_KEY) ? 1 : 0);
+
+    return {
+      bars: bars.map((bar) => ({
+        id: bar.id,
+        title: bar.title,
+        syncing: bar.syncing,
+        items: bar.items.map((item) => {
+          const sep = isSeparator(item);
+          const hiddenInfo = (!sep && item.title === '') ? hiddenMap.get(item.id) : undefined;
+          const hidden = !!hiddenInfo;
+          return {
+            id: item.id,
+            index: item.index,
+            title: item.title,
+            url: item.url || null,
+            isFolder: !item.url,
+            isSeparator: sep,
+            separatorType: sep ? detectSeparatorType(item) : null,
+            isOutdated: sep && isOutdatedSeparator(item),
+            isHidden: hidden,
+            isMissingName: !sep && !!item.url && item.title === '' && !hidden,
+            originalTitle: hidden ? hiddenInfo.title : item.title,
+            fromLegacy: hidden && hiddenInfo.fromLegacy
+          };
+        })
+      })),
+      storage: {
+        bytesUsed,
+        bytesQuota: SYNC_QUOTA_BYTES,
+        itemsUsed,
+        itemsQuota: SYNC_MAX_ITEMS,
+        orphanCount: orphans.length
+      }
+    };
+  });
+}
+
+function hideText(id) {
+  return serialized(async () => {
+    const [{ item, flatItems }, all, localTitles] = await Promise.all([
+      getBarBookmarkContext(id),
+      sync.get(null),
+      getLocalTitles()
+    ]);
+    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
+    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+    await hideOneUnsafe(item, flatItems, byUrl, usedKeys, localTitles);
+  });
+}
+
+function showText(id) {
+  return serialized(async () => {
+    const [{ item, flatItems }, all, localTitles] = await Promise.all([
+      getBarBookmarkContext(id),
+      sync.get(null),
+      getLocalTitles()
+    ]);
+    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
+    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+    await showOneUnsafe(item, flatItems, byUrl, localTitles);
+  });
+}
+
+function hideAllText() {
+  return serialized(async () => {
+    const [{ flatItems }, all, localTitles] = await Promise.all([
+      loadBarsWithItems(),
+      sync.get(null),
+      getLocalTitles()
+    ]);
+    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
+    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+    let hidden = 0;
+    let failed = 0;
+    for (const item of flatItems) {
+      if (!item.url || isSeparator(item) || item.title === '') continue;
+      try {
+        await hideOneUnsafe(item, flatItems, byUrl, usedKeys, localTitles);
+        hidden++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    return { hidden, failed };
+  });
+}
+
+function showAllText() {
+  return serialized(async () => {
+    const [{ flatItems }, all, localTitles] = await Promise.all([
+      loadBarsWithItems(),
+      sync.get(null),
+      getLocalTitles()
+    ]);
+    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
+    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+    const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
+    let restored = 0;
+    let failed = 0;
+    for (const item of flatItems) {
+      if (!isHiddenCandidate(item) || !hiddenMap.has(item.id)) continue;
+      try {
+        await showOneUnsafe(item, flatItems, byUrl, localTitles);
+        restored++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    return { restored, failed };
+  });
+}
+
+function addSeparator(afterIndex, type, requestedBarId) {
+  return serialized(async () => {
+    if (!Object.prototype.hasOwnProperty.call(HOSTED_SEPARATOR_URLS, type)) throw new Error('Unbekannter Trenner');
+    const { bars } = await loadBarsWithItems();
+    let targetBar = null;
+    if (requestedBarId !== undefined && requestedBarId !== null) {
+      if (!isValidId(requestedBarId)) throw new Error('Ungültige Leisten-ID');
+      targetBar = bars.find((bar) => bar.id === requestedBarId) || null;
+      if (!targetBar) throw new Error('Lesezeichenleiste nicht gefunden');
+    } else {
+      targetBar = bars.find((bar) => bar.items.length > 0) || bars[0];
+    }
+    if (!Number.isInteger(afterIndex) || afterIndex < 0 || afterIndex > targetBar.items.length) {
+      throw new Error('Ungültige Position');
+    }
+    await bm.create({
+      parentId: targetBar.id,
+      index: afterIndex,
+      title: '',
+      url: HOSTED_SEPARATOR_URLS[type]
+    });
+    await warmSeparatorFavicon(type);
+  });
+}
+
+function removeSeparator(id) {
+  return serialized(async () => {
+    const { item } = await getBarBookmarkContext(id);
+    if (!isSeparator(item)) throw new Error('Nur Trenner können entfernt werden');
+    await bm.remove(item.id);
+  });
+}
+
+function moveBookmark(id, targetIndex) {
+  return serialized(async () => {
+    const { item, bars } = await getBarBookmarkContext(id);
+    const bar = bars.find((b) => b.id === item.parentId);
+    if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex > bar.items.length) {
+      throw new Error('Ungültige Zielposition');
+    }
+    const oldIndex = bar.items.findIndex((entry) => entry.id === item.id);
+    if (targetIndex === oldIndex || targetIndex === oldIndex + 1) return { moved: false };
+    await bm.move(item.id, { parentId: item.parentId, index: targetIndex });
+    return { moved: true };
+  });
+}
+
+function repairSeparators() {
+  return serialized(async () => {
+    const { flatItems } = await loadBarsWithItems();
+    let repaired = 0;
+    const repairedTypes = new Set();
+    for (const item of flatItems) {
+      if (isOutdatedSeparator(item)) {
+        const type = detectSeparatorType(item);
+        const changes = { url: HOSTED_SEPARATOR_URLS[type] };
+        if (item.title !== '') changes.title = '';
+        await bm.update(item.id, changes);
+        repairedTypes.add(type);
+        repaired++;
+      }
+    }
+    for (const type of repairedTypes) {
+      await warmSeparatorFavicon(type);
+    }
+    return { repaired };
+  });
+}
+
+function setTitle(id, title) {
+  return serialized(async () => {
+    if (typeof title !== 'string') throw new Error('Ungültiger Name');
+    const cleaned = title.trim();
+    if (cleaned === '') throw new Error('Name darf nicht leer sein');
+    const { item } = await getBarBookmarkContext(id);
+    if (!item.url) throw new Error('Ordner werden nicht unterstützt');
+    if (isSeparator(item)) throw new Error('Trenner können nicht umbenannt werden');
+    await bm.update(item.id, { title: cleaned });
+    const localTitles = await getLocalTitles();
+    if (Object.prototype.hasOwnProperty.call(localTitles, item.id)) {
+      delete localTitles[item.id];
+      await local.set({ [LOCAL_TITLES_KEY]: localTitles });
+    }
+  });
+}
+
+function cleanupOrphans() {
+  return serialized(async () => {
+    const [{ flatItems }, all] = await Promise.all([loadBarsWithItems(), sync.get(null)]);
+    const { allEntries } = parseSyncMap(all);
+    const orphans = findOrphanEntries(flatItems, allEntries);
+    if (orphans.length > 0) {
+      await sync.remove(orphans.map((o) => o.key));
+    }
+    return { removed: orphans.length };
+  });
+}
+
+function exportBackup() {
+  return serialized(async () => {
+    const all = await sync.get(null);
+    const { allEntries } = parseSyncMap(all);
+    return {
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      exportedAt: new Date().toISOString(),
+      entries: allEntries.map(({ entry }) => ({
+        url: entry.u,
+        titles: entryTitles(entry)
+      }))
+    };
+  });
+}
+
+function importBackup(payload) {
+  return serialized(async () => {
+    if (!payload || typeof payload !== 'object' || payload.format !== BACKUP_FORMAT) {
+      throw new Error('Ungültige Backup-Datei');
+    }
+    if (!Array.isArray(payload.entries) || payload.entries.length > SYNC_MAX_ITEMS) {
+      throw new Error('Backup-Einträge ungültig oder zu groß');
+    }
+    const all = await sync.get(null);
+    const { byUrl, usedKeys } = parseSyncMap(all);
+    let imported = 0;
+    let skipped = 0;
+    let invalid = 0;
+    const toWrite = {};
+
+    for (const raw of payload.entries) {
+      if (!raw || typeof raw !== 'object' || !isAllowedBackupUrl(raw.url)) {
+        invalid++;
+        continue;
+      }
+      const rawTitles = Array.isArray(raw.titles) ? raw.titles : (typeof raw.title === 'string' ? [raw.title] : []);
+      const cleanTitles = rawTitles
+        .filter((t) => typeof t === 'string' && t.trim() !== '' && t.length <= MAX_BACKUP_TITLE_LEN)
+        .slice(0, MAX_TITLES_PER_URL);
+      if (cleanTitles.length === 0) {
+        invalid++;
+        continue;
+      }
+      if (byUrl.has(raw.url)) {
+        skipped++;
+        continue;
+      }
+      const { key } = findSlotForUrl(raw.url, usedKeys, byUrl);
+      const compact = allSame(cleanTitles) ? [cleanTitles[0]] : cleanTitles;
+      const value = makeEntryValue(raw.url, compact, false);
+      toWrite[key] = value;
+      usedKeys.add(key);
+      byUrl.set(raw.url, { key, entry: value });
+      imported++;
+    }
+
+    if (imported > 0) await sync.set(toWrite);
+    return { imported, skipped, invalid };
+  });
+}
+
+// ---------- messaging ----------
+
+function isTrustedSender(sender) {
+  if (!sender || sender.id !== chrome.runtime.id) return false;
+  const base = chrome.runtime.getURL('');
+  const url = sender.url || '';
+  return url === base + 'popup.html' || url.startsWith(base + 'popup.html#') ||
+    url === base + 'options.html' || url.startsWith(base + 'options.html#') ||
+    url.startsWith(base + 'options.html?') || url.startsWith(base + 'popup.html?');
+}
+
+async function handle(message) {
+  switch (message && message.action) {
+    case 'getBookmarks':
+      return listBar();
+    case 'hideText':
+      return hideText(message.bookmarkId);
+    case 'showText':
+      return showText(message.bookmarkId);
+    case 'hideAllText':
+      return hideAllText();
+    case 'showAllText':
+      return showAllText();
+    case 'addSeparator':
+      return addSeparator(message.afterIndex, message.separatorType, message.barId);
+    case 'removeSeparator':
+      return removeSeparator(message.bookmarkId);
+    case 'moveBookmark':
+      return moveBookmark(message.bookmarkId, message.targetIndex);
+    case 'repairSeparators':
+      return repairSeparators();
+    case 'setTitle':
+      return setTitle(message.bookmarkId, message.title);
+    case 'cleanupOrphans':
+      return cleanupOrphans();
+    case 'exportBackup':
+      return exportBackup();
+    case 'importBackup':
+      return importBackup(message.payload);
+    default:
+      throw new Error('Unbekannte Aktion');
+  }
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!isTrustedSender(sender)) {
+    sendResponse({ success: false, error: 'Absender nicht erlaubt' });
+    return false;
+  }
+  handle(message).then(
+    (data) => sendResponse({ success: true, data }),
+    (err) => sendResponse({ success: false, error: (err && err.message) || 'Unbekannter Fehler' })
+  );
+  return true; // async response
+});
+
+chrome.runtime.onInstalled.addListener(() => { ensureMigrated().catch(() => {}); });
+chrome.runtime.onStartup.addListener(() => { ensureMigrated().catch(() => {}); });

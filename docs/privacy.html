@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Datenschutzerklärung / Privacy Policy — Bookmark Bar Manager</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#f5f6f8, #181a1f);
+      --surface: light-dark(#ffffff, #22252b);
+      --border: light-dark(#e6e8ec, #353a44);
+      --text: light-dark(#202124, #e8eaed);
+      --muted: light-dark(#5f6368, #a6adb8);
+      --accent: light-dark(#2563eb, #66a3ff);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 40px 20px;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 36px;
+    }
+    h1 { font-size: 24px; margin-bottom: 6px; }
+    .updated { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+    h2 { font-size: 19px; margin: 28px 0 10px; padding-top: 20px; border-top: 1px solid var(--border); }
+    h3 { font-size: 15px; margin: 18px 0 6px; }
+    p, li { color: var(--muted); font-size: 14px; }
+    ul { padding-left: 20px; margin: 6px 0 10px; }
+    li { margin-bottom: 4px; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code { font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Datenschutzerklärung / Privacy Policy</h1>
+    <p class="updated">Bookmark Bar Manager · Zuletzt aktualisiert / Last updated: 2026-12-23</p>
+
+    <h2 style="border-top:none;padding-top:0;margin-top:0;">Deutsch</h2>
+
+    <h3>Überblick</h3>
+    <p><strong>Bookmark Bar Manager</strong> (Entwickler: Eugen Rieker) hilft dir, die Namen einzelner Lesezeichen in deiner Chrome-Lesezeichenleiste auszublenden, visuelle Trenner einzufügen und deine Leiste zu ordnen. Der Entwickler betreibt <strong>keinen eigenen Server</strong> und erhebt <strong>keine Nutzungsstatistiken, Werbe- oder Tracking-Daten</strong>.</p>
+
+    <h3>Welche Daten verarbeitet werden</h3>
+    <p>Nur wenn du den Text eines Lesezeichens ausblendest, speichert die Erweiterung:</p>
+    <ul>
+      <li>die <strong>URL (Adresse)</strong> dieses Lesezeichens und</li>
+      <li>den <strong>ursprünglichen Namen (Titel)</strong> dieses Lesezeichens.</li>
+    </ul>
+    <p>Zusätzlich wird lokal auf deinem Gerät eine kleine Zuordnung pro Lesezeichen-ID gespeichert (um doppelte URLs mit verschiedenen Namen zuverlässig auseinanderzuhalten) sowie Statuswerte, ob die Trenner-Favicons bereits einmal geladen wurden.</p>
+
+    <h3>Wie Daten gespeichert und übertragen werden</h3>
+    <ul>
+      <li><strong>Chrome Sync (<code>chrome.storage.sync</code>):</strong> URL und ursprünglicher Titel ausgeblendeter Lesezeichen werden über deinen Browser im Google-Konto-Sync gespeichert und zwischen deinen eigenen angemeldeten Chrome-Geräten synchronisiert. Die Übertragung erfolgt ausschließlich über Googles Chrome-Sync-Infrastruktur.</li>
+      <li><strong>Lokaler Speicher (<code>chrome.storage.local</code>):</strong> Die gerätespezifische ID-Zuordnung und Cache-Flags bleiben ausschließlich lokal auf deinem Gerät.</li>
+      <li><strong>Favicons (<code>favicon</code>-Berechtigung):</strong> Website-Symbole werden ausschließlich innerhalb der Einstellungsseite aus dem lokalen Favicon-Cache von Chrome geladen.</li>
+      <li><strong>Statische Trenner-Seiten:</strong> Neue Trenner verweisen auf die beiden statischen, trackingfreien HTML-Seiten <code>bar.html</code> und <code>gap.html</code> auf GitHub Pages, damit Chrome das passende Linien- bzw. Leerraum-Favicon ohne Erweiterungs-Icon anzeigt. Diese Seiten setzen keine Cookies, laden keine externen Ressourcen und erfassen keine Nutzerdaten.</li>
+      <li><strong>Kein eigener Server:</strong> Die Erweiterung selbst baut keine Netzwerkverbindungen zu Servern des Entwicklers oder von Drittanbietern auf (<code>connect-src 'none'</code>).</li>
+    </ul>
+
+    <h3>Weitergabe an Dritte</h3>
+    <p>Es erfolgt <strong>keine</strong> Weitergabe, kein Verkauf und keine Auswertung deiner Daten durch den Entwickler oder Dritte.</p>
+
+    <h3>Speicherdauer und deine Kontrollmöglichkeiten</h3>
+    <ul>
+      <li>Einzelne oder alle ausgeblendeten Namen können jederzeit wiederhergestellt werden (Schalter aktivieren oder <em>„Alle einblenden“</em>). Dabei werden die zugehörigen Sicherungen automatisch entfernt.</li>
+      <li>Verwaiste Sicherungen gelöschter Lesezeichen lassen sich über <em>„Aufräumen“</em> löschen.</li>
+      <li>Über <em>„Backup exportieren“</em> / <em>„Backup importieren“</em> lassen sich Sicherungen lokal als JSON sichern oder wiederherstellen.</li>
+      <li>Beim Deinstallieren der Erweiterung löscht Chrome die gespeicherten Daten der Erweiterung automatisch.</li>
+    </ul>
+
+    <h3>Kontakt</h3>
+    <p>Eugen Rieker · Support &amp; Datenschutz-Anfragen: <a href="https://github.com/erieker/bookmark-bar-manager/issues">github.com/erieker/bookmark-bar-manager/issues</a></p>
+
+    <h2>English</h2>
+
+    <h3>Overview</h3>
+    <p><strong>Bookmark Bar Manager</strong> (developer: Eugen Rieker) lets you hide individual bookmark names on the Chrome bookmarks bar, add visual separators, and reorder items. The developer operates <strong>no backend server</strong> and collects <strong>no analytics, advertising, or tracking data</strong>.</p>
+
+    <h3>What Data Is Handled</h3>
+    <p>Only when you hide a bookmark's name, the extension stores:</p>
+    <ul>
+      <li>the bookmark's <strong>URL</strong>, and</li>
+      <li>the bookmark's <strong>original title</strong>.</li>
+    </ul>
+    <p>A small per-device ID mapping (to reliably distinguish duplicate URLs with different titles) and one-time separator cache flags are kept strictly on your local device.</p>
+
+    <h3>How Data Is Stored and Transmitted</h3>
+    <ul>
+      <li><strong>Chrome Sync (<code>chrome.storage.sync</code>):</strong> URLs and original titles of hidden bookmarks are saved in your browser's Chrome Sync storage so they can be restored across your own signed-in Chrome devices, transmitted solely through Google's Chrome Sync infrastructure.</li>
+      <li><strong>Local storage (<code>chrome.storage.local</code>):</strong> The per-device ID mapping and cache flags remain strictly on your device.</li>
+      <li><strong>Favicons (<code>favicon</code> permission):</strong> Existing website icons are read directly from Chrome's local favicon cache to display them inside the settings page.</li>
+      <li><strong>Static separator pages:</strong> Separators point to two static, tracking-free HTML pages (<code>bar.html</code> and <code>gap.html</code>) hosted on GitHub Pages so Chrome renders clean separator favicons without showing the extension's icon. These pages set no cookies, load no external resources, and collect no data.</li>
+      <li><strong>No developer servers:</strong> The extension enforces <code>connect-src 'none'</code> and makes no API or tracking requests.</li>
+    </ul>
+
+    <h3>Data Sharing</h3>
+    <p>Data is <strong>never</strong> sold, rented, or shared with third parties, and is never used for advertising or unrelated purposes.</p>
+
+    <h3>Data Retention and User Controls</h3>
+    <ul>
+      <li>Restore individual bookmark names with their toggle, or click <em>“Alle einblenden” (Show all)</em> to restore everything and delete the corresponding backups.</li>
+      <li>Remove unused entries for deleted bookmarks via <em>“Aufräumen” (Clean up)</em>.</li>
+      <li>Export or import a local JSON backup of saved names at any time.</li>
+      <li>Uninstalling the extension removes all extension storage automatically.</li>
+    </ul>
+
+    <h3>Contact</h3>
+    <p>Eugen Rieker · Support &amp; privacy inquiries: <a href="https://github.com/erieker/bookmark-bar-manager/issues">github.com/erieker/bookmark-bar-manager/issues</a></p>
+
+    <p style="margin-top:28px;font-size:13px;"><a href="index.html">← Zurück zur Übersicht</a></p>
+  </main>
+</body>
+</html>

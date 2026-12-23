@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Bookmark Bar Manager</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-light: #ffffff;
+      --bg-dark: #22252b;
+      --hover-light: #f4f6f8;
+      --hover-dark: #2e333c;
+      --border-light: #e6e8ec;
+      --border-dark: #353a44;
+      --text-light: #202124;
+      --text-dark: #e8eaed;
+      --muted-light: #5f6368;
+      --muted-dark: #a6adb8;
+      --faint-light: #80868b;
+      --faint-dark: #88919e;
+      --accent-light: #1a73e8;
+      --accent-dark: #66a3ff;
+      --accent-soft-light: #e8f0fe;
+      --accent-soft-dark: #243855;
+      --danger-light: #c5221f;
+      --danger-dark: #f28b82;
+      --danger-soft-light: #fce8e6;
+      --danger-soft-dark: #472525;
+
+      --bg: var(--bg-light);
+      --hover: var(--hover-light);
+      --border: var(--border-light);
+      --text: var(--text-light);
+      --muted: var(--muted-light);
+      --faint: var(--faint-light);
+      --accent: var(--accent-light);
+      --accent-soft: var(--accent-soft-light);
+      --danger: var(--danger-light);
+      --danger-soft: var(--danger-soft-light);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --hover: var(--hover-dark);
+        --border: var(--border-dark);
+        --text: var(--text-dark);
+        --muted: var(--muted-dark);
+        --faint: var(--faint-dark);
+        --accent: var(--accent-dark);
+        --accent-soft: var(--accent-soft-dark);
+        --danger: var(--danger-dark);
+        --danger-soft: var(--danger-soft-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --hover: light-dark(var(--hover-light), var(--hover-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --faint: light-dark(var(--faint-light), var(--faint-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+        --danger: light-dark(var(--danger-light), var(--danger-dark));
+        --danger-soft: light-dark(var(--danger-soft-light), var(--danger-soft-dark));
+      }
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      width: 270px;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .header {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-title {
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .header-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .menu-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      padding: 11px 16px;
+      cursor: pointer;
+      transition: background 0.1s;
+      border: none;
+      background: transparent;
+      text-align: left;
+      color: inherit;
+      font: inherit;
+      font-size: 13px;
+    }
+
+    .menu-item:hover { background: var(--hover); }
+    .menu-item:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    .menu-item:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    .menu-icon {
+      font-size: 15px;
+      width: 20px;
+      text-align: center;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 0;
+    }
+
+    .bar-picker {
+      display: none;
+      padding: 10px 16px 6px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .bar-picker label {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .bar-picker select {
+      width: 100%;
+      padding: 5px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12px;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .status {
+      padding: 8px 16px;
+      font-size: 12px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      display: none;
+    }
+
+    .status.error {
+      color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .footer {
+      padding: 8px 16px;
+      font-size: 11px;
+      color: var(--faint);
+      border-top: 1px solid var(--border);
+      text-align: center;
+    }
+
+    .author-link {
+      color: var(--faint);
+      text-decoration: none;
+    }
+    .author-link:hover { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-title">📌 Bookmark Bar Manager</div>
+    <div class="header-sub" id="summary">Leiste anpassen</div>
+  </div>
+
+  <div id="status" class="status" role="status"></div>
+
+  <button type="button" class="menu-item" id="open-options">
+    <span class="menu-icon">⚙️</span>
+    <span>Einstellungen öffnen</span>
+  </button>
+
+  <div class="divider"></div>
+
+  <div id="bar-picker" class="bar-picker">
+    <label for="bar-select">Ziel-Leiste</label>
+    <select id="bar-select"></select>
+  </div>
+
+  <button type="button" class="menu-item" id="add-sep-bar">
+    <span class="menu-icon">│</span>
+    <span>Linie am Ende einfügen</span>
+  </button>
+
+  <button type="button" class="menu-item" id="add-sep-gap">
+    <span class="menu-icon">⬜</span>
+    <span>Leerraum am Ende einfügen</span>
+  </button>
+
+  <div class="divider"></div>
+
+  <button type="button" class="menu-item" id="restore-all" disabled>
+    <span class="menu-icon">↺</span>
+    <span>Alle Texte einblenden</span>
+  </button>
+
+  <div class="footer"><span id="version">v1.2.0</span> · <a href="https://www.rieker.one" target="_blank" rel="noopener noreferrer" class="author-link">Eugen Rieker</a></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
