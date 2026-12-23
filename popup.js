@@ -40,10 +40,6 @@ async function initPopupState() {
       (sum, bar) => sum + bar.items.filter((item) => item.isHidden).length,
       0
     );
-    const summaryEl = document.getElementById('summary');
-    summaryEl.textContent = hiddenCount > 0
-      ? `Leiste anpassen · ${hiddenCount} versteckt`
-      : 'Leiste anpassen';
 
     const restoreBtn = document.getElementById('restore-all');
     restoreBtn.disabled = hiddenCount === 0;
