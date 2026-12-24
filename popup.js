@@ -85,12 +85,14 @@ async function initPopupState() {
     if (bars.length > 1) {
       const picker = document.getElementById('bar-picker');
       const select = document.getElementById('bar-select');
+      const prevSelected = select.value;
       const defaultBar = bars.find((b) => b.items.length > 0) || bars[0];
+      const activeId = (prevSelected && bars.some((b) => b.id === prevSelected)) ? prevSelected : defaultBar.id;
       select.replaceChildren(...bars.map((bar) => {
         const opt = document.createElement('option');
         opt.value = bar.id;
         opt.textContent = barLabel(bar);
-        opt.selected = bar.id === defaultBar.id;
+        opt.selected = bar.id === activeId;
         return opt;
       }));
       picker.style.display = 'block';

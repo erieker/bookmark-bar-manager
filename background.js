@@ -37,7 +37,17 @@ const BACKUP_VERSION = 2;
 const MAX_BACKUP_URL_LEN = 2048;
 const MAX_BACKUP_TITLE_LEN = 300;
 const MAX_TITLES_PER_URL = 20;
-const ALLOWED_BACKUP_SCHEMES = new Set(['http:', 'https:', 'ftp:', 'file:']);
+const ALLOWED_BACKUP_SCHEMES = new Set([
+  'http:',
+  'https:',
+  'ftp:',
+  'file:',
+  'chrome:',
+  'edge:',
+  'about:',
+  'mailto:',
+  'view-source:'
+]);
 const HOSTED_SEPARATOR_URLS = {
   bar: 'https://erieker.github.io/bookmark-bar-manager/bar.html',
   dot: 'https://erieker.github.io/bookmark-bar-manager/dot.html',
@@ -161,6 +171,10 @@ function allSame(list) {
   return list.length <= 1 || list.every((v) => v === list[0]);
 }
 
+function isPlainObject(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
 function entryByteSize(key, value) {
   const json = JSON.stringify({ [key]: value });
   if (typeof TextEncoder === 'function') {
@@ -177,11 +191,29 @@ function parseSyncMap(all) {
     if (!k.startsWith(ENTRY_PREFIX)) continue;
     usedKeys.add(k);
     allSyncEntries.push({ key: k, entry: v });
-    if (v && typeof v.u === 'string' && entryTitles(v).length > 0 && !byUrl.has(v.u)) {
-      byUrl.set(v.u, { key: k, entry: v });
+    if (!isPlainObject(v) || typeof v.u !== 'string') continue;
+    const titles = entryTitles(v);
+    if (titles.length === 0) continue;
+    if (!byUrl.has(v.u)) {
+      byUrl.set(v.u, { key: k, entry: v, rawTitles: titles.slice() });
+    } else {
+      // Merge distinct titles from rare shadowed duplicate sync keys in memory so reads/exports never drop them.
+      const existing = byUrl.get(v.u);
+      const merged = entryTitles(existing.entry).slice();
+      let added = false;
+      for (const title of titles) {
+        if (!merged.includes(title)) {
+          merged.push(title);
+          added = true;
+        }
+      }
+      if (added) {
+        const compact = allSame(merged) ? [merged[0]] : merged;
+        existing.entry = makeEntryValue(v.u, compact, existing.entry.m === 1 || v.m === 1);
+      }
     }
   }
-  const legacy = (all[LEGACY_KEY] && typeof all[LEGACY_KEY] === 'object') ? all[LEGACY_KEY] : {};
+  const legacy = isPlainObject(all[LEGACY_KEY]) ? all[LEGACY_KEY] : {};
   return { byUrl, usedKeys, allSyncEntries, legacy };
 }
 
@@ -197,7 +229,7 @@ function findSlotForUrl(url, usedKeys, byUrl) {
 async function getLocalMap(key) {
   const data = await local.get(key);
   const raw = data[key];
-  return (raw && typeof raw === 'object') ? { ...raw } : {};
+  return isPlainObject(raw) ? { ...raw } : {};
 }
 
 function isSeparator(item) {
@@ -302,16 +334,17 @@ function resolveHiddenMap(flatItems, byUrl, localTitles) {
   for (const item of flatItems) {
     if (!isHiddenCandidate(item)) continue;
     const rec = byUrl.get(item.url);
-    if (!rec) continue;
-    if (!remainingByUrl.has(item.url)) {
+    if (rec && !remainingByUrl.has(item.url)) {
       remainingByUrl.set(item.url, entryTitles(rec.entry).slice());
     }
     const localRec = localTitles[item.id];
-    if (localRec && localRec.u === item.url && typeof localRec.t === 'string' && localRec.t !== '') {
-      resolved.set(item.id, { title: localRec.t, fromLegacy: rec.entry.m === 1 });
+    if (isPlainObject(localRec) && localRec.u === item.url && typeof localRec.t === 'string' && localRec.t !== '') {
+      resolved.set(item.id, { title: localRec.t, fromLegacy: !!(rec && rec.entry.m === 1) });
       const pool = remainingByUrl.get(item.url);
-      const idx = pool.indexOf(localRec.t);
-      if (idx >= 0) pool.splice(idx, 1);
+      if (pool) {
+        const idx = pool.indexOf(localRec.t);
+        if (idx >= 0) pool.splice(idx, 1);
+      }
     }
   }
 
@@ -338,24 +371,24 @@ function findOrphanSyncEntries(flatItems, allSyncEntries, byUrl) {
   return allSyncEntries
     .filter(({ key, entry }) => {
       const titles = entryTitles(entry);
-      if (!entry || typeof entry.u !== 'string' || titles.length === 0) return true;
+      if (!isPlainObject(entry) || typeof entry.u !== 'string' || titles.length === 0) return true;
       if (!hiddenUrls.has(entry.u)) return true;
-      // Flag shadowed duplicate sync keys only when every title is already covered by the canonical key.
+      // Flag shadowed duplicate sync keys only when every title is already stored in the primary key itself.
       const canonical = byUrl.get(entry.u);
       if (canonical && canonical.key !== key) {
-        const canonicalTitles = new Set(entryTitles(canonical.entry));
-        if (titles.every((title) => canonicalTitles.has(title))) return true;
+        const primaryTitles = new Set(canonical.rawTitles || entryTitles(canonical.entry));
+        if (titles.every((title) => primaryTitles.has(title))) return true;
       }
       return false;
     })
     .map(({ key, entry }) => ({
       key,
-      url: entry && typeof entry.u === 'string' ? entry.u : '',
+      url: isPlainObject(entry) && typeof entry.u === 'string' ? entry.u : '',
       titles: entryTitles(entry)
     }));
 }
 
-function findOrphanLocalTitleIds(flatItems, byUrl, localTitles) {
+function findOrphanLocalTitleIds(flatItems, localTitles) {
   const hiddenById = new Map();
   for (const item of flatItems) {
     if (isHiddenCandidate(item)) hiddenById.set(item.id, item);
@@ -363,16 +396,46 @@ function findOrphanLocalTitleIds(flatItems, byUrl, localTitles) {
   return Object.keys(localTitles).filter((id) => {
     const rec = localTitles[id];
     const item = hiddenById.get(id);
-    return !item || !rec || rec.u !== item.url || !byUrl.has(item.url);
+    // Keep localTitles whenever the hidden bookmark still exists on this device (protects local-bar items
+    // if another device deleted the shared sync entry during orphan cleanup).
+    return !item || !isPlainObject(rec) || rec.u !== item.url || typeof rec.t !== 'string' || rec.t === '';
   });
 }
 
-async function pruneStaleLocalTitles(flatItems, byUrl, localTitles) {
-  const staleIds = findOrphanLocalTitleIds(flatItems, byUrl, localTitles);
+async function pruneStaleLocalTitles(flatItems, localTitles) {
+  const staleIds = findOrphanLocalTitleIds(flatItems, localTitles);
   if (staleIds.length === 0) return 0;
   for (const id of staleIds) delete localTitles[id];
   await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
   return staleIds.length;
+}
+
+// Re-seeds chrome.storage.sync if another device removed a sync entry for a bookmark still hidden here.
+async function healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles) {
+  const missingByUrl = new Map();
+  for (const item of flatItems) {
+    if (!isHiddenCandidate(item) || byUrl.has(item.url)) continue;
+    const rec = localTitles[item.id];
+    if (!isPlainObject(rec) || rec.u !== item.url || typeof rec.t !== 'string' || rec.t === '') continue;
+    if (!missingByUrl.has(item.url)) missingByUrl.set(item.url, []);
+    missingByUrl.get(item.url).push(rec.t);
+  }
+  if (missingByUrl.size === 0) return;
+  const toWrite = {};
+  for (const [url, titles] of missingByUrl.entries()) {
+    try {
+      const { key } = findSlotForUrl(url, usedKeys, byUrl);
+      const compact = allSame(titles) ? [titles[0]] : titles;
+      const value = makeEntryValue(url, compact, false);
+      if (entryByteSize(key, value) > SYNC_MAX_ITEM_BYTES) continue;
+      toWrite[key] = value;
+      usedKeys.add(key);
+      byUrl.set(url, { key, entry: value, rawTitles: compact.slice() });
+    } catch (_) {}
+  }
+  if (Object.keys(toWrite).length > 0) {
+    await sync.set(toWrite).catch(() => {});
+  }
 }
 
 function findOrphanFolderIds(flatItems, localFolders) {
@@ -386,18 +449,34 @@ function findOrphanFolderIds(flatItems, localFolders) {
 // ---------- migration from v1.0.6 (keyed by ID) ----------
 
 async function migrateBarItems(flatItems, byUrl, usedKeys, legacy) {
-  if (!legacy || typeof legacy !== 'object') return;
+  if (!isPlainObject(legacy)) return;
+  const toWrite = {};
+  const staged = [];
   for (const item of flatItems) {
     if (!isHiddenCandidate(item)) continue;
     if (byUrl.has(item.url)) continue;
     const legacyTitle = legacy[item.id];
     if (typeof legacyTitle !== 'string' || legacyTitle === '') continue;
-    const { key, entry } = findSlotForUrl(item.url, usedKeys, byUrl);
-    if (entry) continue;
-    const migrated = makeEntryValue(item.url, [legacyTitle], true);
-    await sync.set({ [key]: migrated });
-    usedKeys.add(key);
-    byUrl.set(item.url, { key, entry: migrated });
+    try {
+      const { key, entry } = findSlotForUrl(item.url, usedKeys, byUrl);
+      if (entry) continue;
+      const migrated = makeEntryValue(item.url, [legacyTitle], true);
+      if (entryByteSize(key, migrated) > SYNC_MAX_ITEM_BYTES) continue;
+      toWrite[key] = migrated;
+      usedKeys.add(key);
+      byUrl.set(item.url, { key, entry: migrated, rawTitles: [legacyTitle] });
+      staged.push({ key, url: item.url });
+    } catch (_) {}
+  }
+  if (staged.length > 0) {
+    try {
+      await sync.set(toWrite);
+    } catch (_) {
+      for (const s of staged) {
+        usedKeys.delete(s.key);
+        byUrl.delete(s.url);
+      }
+    }
   }
 }
 
@@ -412,7 +491,7 @@ function ensureMigrated() {
 async function getSettings() {
   const data = await sync.get(SETTINGS_KEY);
   const raw = data[SETTINGS_KEY];
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SETTINGS };
+  if (!isPlainObject(raw)) return { ...DEFAULT_SETTINGS };
   return { shortcutsEnabled: raw.shortcutsEnabled === true };
 }
 
@@ -436,11 +515,14 @@ refreshSettingsCache();
 
 // ---------- separator favicon cache ----------
 
+const warmingTypes = new Set();
+
 async function warmSeparatorFavicon(type) {
   const flagKey = SEP_CACHED_KEYS[type];
-  if (!flagKey) return;
+  if (!flagKey || warmingTypes.has(type)) return;
   const data = await local.get(flagKey);
-  if (data[flagKey]) return;
+  if (data[flagKey] || warmingTypes.has(type)) return;
+  warmingTypes.add(type);
   try {
     const tab = await call(chrome.tabs.create.bind(chrome.tabs), {
       url: HOSTED_SEPARATOR_URLS[type],
@@ -452,6 +534,7 @@ async function warmSeparatorFavicon(type) {
       const cleanup = () => {
         if (closed) return;
         closed = true;
+        warmingTypes.delete(type);
         chrome.tabs.onUpdated.removeListener(onUpdated);
         clearTimeout(fallbackTimer);
         clearTimeout(closeTimer);
@@ -469,8 +552,10 @@ async function warmSeparatorFavicon(type) {
       const fallbackTimer = setTimeout(cleanup, 6000);
     } else {
       await local.set({ [flagKey]: true });
+      warmingTypes.delete(type);
     }
   } catch (_) {
+    warmingTypes.delete(type);
     // Non-fatal: separator still works; Chrome caches its favicon once visited.
   }
 }
@@ -498,9 +583,9 @@ async function showFolderUnsafe(item, localFolders) {
   const saved = localFolders[item.id];
   if (typeof saved !== 'string' || saved === '') throw new Error(t('errNoSavedName'));
   await bm.update(item.id, { title: saved });
+  item.title = saved;
   delete localFolders[item.id];
   await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
-  item.title = saved;
 }
 
 async function hideOneUnsafe(item, flatItems, byUrl, usedKeys, localTitles, localFolders) {
@@ -544,7 +629,7 @@ async function hideOneUnsafe(item, flatItems, byUrl, usedKeys, localTitles, loca
 
   item.title = '';
   usedKeys.add(slotKey);
-  byUrl.set(item.url, { key: slotKey, entry: nextSyncEntry });
+  byUrl.set(item.url, { key: slotKey, entry: nextSyncEntry, rawTitles: nextTitles.slice() });
 }
 
 async function showOneUnsafe(item, flatItems, byUrl, localTitles, localFolders) {
@@ -554,37 +639,38 @@ async function showOneUnsafe(item, flatItems, byUrl, localTitles, localFolders) 
   const rec = byUrl.get(item.url);
   const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
   const info = hiddenMap.get(item.id);
-  if (!rec || !info || !info.title) throw new Error(t('errNoSavedName'));
+  if (!info || !info.title) throw new Error(t('errNoSavedName'));
 
   await bm.update(item.id, { title: info.title });
+  item.title = info.title;
 
   if (Object.prototype.hasOwnProperty.call(localTitles, item.id)) {
     delete localTitles[item.id];
     await local.set({ [LOCAL_TITLES_KEY]: localTitles });
   }
 
-  const remainingItems = flatItems.filter((other) =>
-    other.id !== item.id && isHiddenCandidate(other) && other.url === item.url
-  );
-  if (remainingItems.length === 0) {
-    await sync.remove(rec.key);
-    byUrl.delete(item.url);
-  } else {
-    const remainingTitles = remainingItems
-      .map((other) => {
-        const otherInfo = hiddenMap.get(other.id);
-        return otherInfo && otherInfo.title ? otherInfo.title : null;
-      })
-      .filter(Boolean);
-    if (remainingTitles.length > 0) {
-      const compactTitles = allSame(remainingTitles) ? [remainingTitles[0]] : remainingTitles;
-      const updatedEntry = makeEntryValue(item.url, compactTitles, rec.entry.m === 1);
-      await sync.set({ [rec.key]: updatedEntry });
-      byUrl.set(item.url, { key: rec.key, entry: updatedEntry });
+  if (rec) {
+    const remainingItems = flatItems.filter((other) =>
+      other.id !== item.id && isHiddenCandidate(other) && other.url === item.url
+    );
+    if (remainingItems.length === 0) {
+      await sync.remove(rec.key);
+      byUrl.delete(item.url);
+    } else {
+      const remainingTitles = remainingItems
+        .map((other) => {
+          const otherInfo = hiddenMap.get(other.id);
+          return otherInfo && otherInfo.title ? otherInfo.title : null;
+        })
+        .filter(Boolean);
+      if (remainingTitles.length > 0) {
+        const compactTitles = allSame(remainingTitles) ? [remainingTitles[0]] : remainingTitles;
+        const updatedEntry = makeEntryValue(item.url, compactTitles, rec.entry.m === 1);
+        await sync.set({ [rec.key]: updatedEntry });
+        byUrl.set(item.url, { key: rec.key, entry: updatedEntry, rawTitles: compactTitles.slice() });
+      }
     }
   }
-
-  item.title = info.title;
 }
 
 // ---------- actions ----------
@@ -601,12 +687,14 @@ async function listBar() {
     ]);
     cachedShortcutsEnabled = settings.shortcutsEnabled;
     const { byUrl, usedKeys, allSyncEntries, legacy } = parseSyncMap(all);
+    const keysBefore = usedKeys.size;
     await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-    await pruneStaleLocalTitles(flatItems, byUrl, localTitles);
+    await pruneStaleLocalTitles(flatItems, localTitles);
+    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
     const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
     const syncOrphans = findOrphanSyncEntries(flatItems, allSyncEntries, byUrl);
     const folderOrphans = findOrphanFolderIds(flatItems, localFolders);
-    const itemsUsed = Object.keys(all).length;
+    const itemsUsed = Object.keys(all).length + (usedKeys.size - keysBefore);
 
     const urlCounts = new Map();
     for (const item of flatItems) {
@@ -679,6 +767,7 @@ function hideText(id) {
     ]);
     const { byUrl, usedKeys, legacy } = parseSyncMap(all);
     await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
     await hideOneUnsafe(item, flatItems, byUrl, usedKeys, localTitles, localFolders);
   });
 }
@@ -693,36 +782,265 @@ function showText(id) {
     ]);
     const { byUrl, usedKeys, legacy } = parseSyncMap(all);
     await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
     await showOneUnsafe(item, flatItems, byUrl, localTitles, localFolders);
   });
 }
 
 function hideAllText() {
   return serialized(async () => {
-    const [{ flatItems }, all, localTitles, localFolders] = await Promise.all([
+    const [{ flatItems }, all, localTitles] = await Promise.all([
       loadBarsWithItems(),
       sync.get(null),
-      getLocalMap(LOCAL_TITLES_KEY),
-      getLocalMap(LOCAL_FOLDERS_KEY)
+      getLocalMap(LOCAL_TITLES_KEY)
     ]);
     const { byUrl, usedKeys, legacy } = parseSyncMap(all);
     await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-    let hidden = 0;
-    let failed = 0;
-    const hiddenIds = [];
-    for (const item of flatItems) {
-      // Intentionally leaves folders untouched during bulk hide.
-      if (!item.url || isSeparator(item) || item.title === '') continue;
+    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
+    const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
+
+    // Intentionally leaves folders untouched during bulk hide.
+    const targets = flatItems.filter((item) => item.url && !isSeparator(item) && item.title !== '');
+    if (targets.length === 0) return { hidden: 0, failed: 0, hiddenIds: [] };
+
+    const targetIds = new Set(targets.map((item) => item.id));
+    const targetUrls = new Set(targets.map((item) => item.url));
+    const syncBatch = {};
+    const prevSyncByUrl = new Map();
+    const slotByUrl = new Map();
+    const skippedUrls = new Set();
+
+    for (const url of targetUrls) {
       try {
-        await hideOneUnsafe(item, flatItems, byUrl, usedKeys, localTitles, localFolders);
+        const { key: slotKey, entry: prevSync } = findSlotForUrl(url, usedKeys, byUrl);
+        const orderedTitles = [];
+        for (const candidate of flatItems) {
+          if (targetIds.has(candidate.id) && candidate.url === url) {
+            orderedTitles.push(candidate.title);
+          } else if (isHiddenCandidate(candidate) && candidate.url === url) {
+            const info = hiddenMap.get(candidate.id);
+            if (info && info.title) orderedTitles.push(info.title);
+          }
+        }
+        const compact = allSame(orderedTitles) ? [orderedTitles[0]] : orderedTitles;
+        const nextEntry = makeEntryValue(url, compact, !!(prevSync && prevSync.m === 1));
+        if (entryByteSize(slotKey, nextEntry) > SYNC_MAX_ITEM_BYTES) {
+          skippedUrls.add(url);
+          continue;
+        }
+        prevSyncByUrl.set(url, { key: slotKey, entry: prevSync });
+        slotByUrl.set(url, slotKey);
+        syncBatch[slotKey] = nextEntry;
+        usedKeys.add(slotKey);
+      } catch (_) {
+        skippedUrls.add(url);
+      }
+    }
+
+    const batchTargets = targets.filter((item) => !skippedUrls.has(item.url));
+    let failed = targets.length - batchTargets.length;
+    if (batchTargets.length === 0) return { hidden: 0, failed, hiddenIds: [] };
+
+    // Persist all backups in ONE sync.set + ONE local.set before clearing any bookmark titles
+    // (avoids Chrome's 120 writes/min storage.sync rate limit on large bars).
+    let batchSaved = false;
+    const prevLocalById = new Map();
+    try {
+      const slotKeys = Object.keys(syncBatch);
+      await sync.set(syncBatch);
+      const verify = await sync.get(slotKeys);
+      for (const [url, slotKey] of slotByUrl.entries()) {
+        if (!verify[slotKey] || verify[slotKey].u !== url) throw new Error(t('errSaveFailed'));
+      }
+      for (const item of batchTargets) {
+        prevLocalById.set(
+          item.id,
+          Object.prototype.hasOwnProperty.call(localTitles, item.id) ? localTitles[item.id] : undefined
+        );
+        localTitles[item.id] = { u: item.url, t: item.title };
+      }
+      await local.set({ [LOCAL_TITLES_KEY]: localTitles });
+      for (const [url, slotKey] of slotByUrl.entries()) {
+        byUrl.set(url, { key: slotKey, entry: syncBatch[slotKey], rawTitles: entryTitles(syncBatch[slotKey]) });
+      }
+      batchSaved = true;
+    } catch (_) {
+      // Roll back batch attempt and fall back to per-item hiding so partial progress up to quota still works.
+      const toRestore = {};
+      const toRemove = [];
+      for (const { key, entry } of prevSyncByUrl.values()) {
+        if (entry) toRestore[key] = entry;
+        else {
+          toRemove.push(key);
+          usedKeys.delete(key);
+        }
+      }
+      if (Object.keys(toRestore).length > 0) await sync.set(toRestore).catch(() => {});
+      if (toRemove.length > 0) await sync.remove(toRemove).catch(() => {});
+      for (const [id, prev] of prevLocalById.entries()) {
+        if (prev !== undefined) localTitles[id] = prev;
+        else delete localTitles[id];
+      }
+      if (prevLocalById.size > 0) await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
+    }
+
+    let hidden = 0;
+    const hiddenIds = [];
+
+    if (!batchSaved) {
+      const localFolders = await getLocalMap(LOCAL_FOLDERS_KEY);
+      for (const item of batchTargets) {
+        try {
+          await hideOneUnsafe(item, flatItems, byUrl, usedKeys, localTitles, localFolders);
+          hiddenIds.push(item.id);
+          hidden++;
+        } catch (_) {
+          failed++;
+        }
+      }
+      return { hidden, failed, hiddenIds };
+    }
+
+    const failedUrls = new Set();
+    let localDirty = false;
+    for (const item of batchTargets) {
+      try {
+        await bm.update(item.id, { title: '' });
+        item.title = '';
         hiddenIds.push(item.id);
         hidden++;
       } catch (_) {
         failed++;
+        failedUrls.add(item.url);
+        const prev = prevLocalById.get(item.id);
+        if (prev !== undefined) localTitles[item.id] = prev;
+        else delete localTitles[item.id];
+        localDirty = true;
       }
     }
+
+    if (localDirty) {
+      await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
+    }
+    if (failedUrls.size > 0) {
+      const fixSet = {};
+      const fixRemove = [];
+      const currentHiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
+      for (const url of failedUrls) {
+        const slotKey = slotByUrl.get(url);
+        const prev = prevSyncByUrl.get(url);
+        const remaining = flatItems.filter((c) => isHiddenCandidate(c) && c.url === url);
+        if (remaining.length === 0) {
+          fixRemove.push(slotKey);
+          byUrl.delete(url);
+        } else {
+          const titles = remaining
+            .map((c) => (currentHiddenMap.get(c.id) || {}).title)
+            .filter(Boolean);
+          if (titles.length > 0) {
+            const compact = allSame(titles) ? [titles[0]] : titles;
+            fixSet[slotKey] = makeEntryValue(url, compact, !!(prev && prev.entry && prev.entry.m === 1));
+          }
+        }
+      }
+      if (Object.keys(fixSet).length > 0) await sync.set(fixSet).catch(() => {});
+      if (fixRemove.length > 0) await sync.remove(fixRemove).catch(() => {});
+    }
+
     return { hidden, failed, hiddenIds };
   });
+}
+
+async function restoreBatchUnsafe(shouldRestore, flatItems, byUrl, localTitles, localFolders) {
+  const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
+  let restored = 0;
+  let failed = 0;
+  let localTitlesChanged = false;
+  let localFoldersChanged = false;
+  const affectedUrls = new Set();
+
+  for (const item of flatItems) {
+    if (!shouldRestore(item, hiddenMap)) continue;
+    if (!item.url) {
+      if (item.title !== '') {
+        failed++;
+        continue;
+      }
+      const saved = localFolders[item.id];
+      if (typeof saved !== 'string' || saved === '') {
+        failed++;
+        continue;
+      }
+      try {
+        await bm.update(item.id, { title: saved });
+        item.title = saved;
+        delete localFolders[item.id];
+        localFoldersChanged = true;
+        restored++;
+      } catch (_) {
+        failed++;
+      }
+    } else {
+      if (item.title !== '') {
+        failed++;
+        continue;
+      }
+      const info = hiddenMap.get(item.id);
+      if (!info || !info.title) {
+        failed++;
+        continue;
+      }
+      try {
+        await bm.update(item.id, { title: info.title });
+        item.title = info.title;
+        affectedUrls.add(item.url);
+        if (Object.prototype.hasOwnProperty.call(localTitles, item.id)) {
+          delete localTitles[item.id];
+          localTitlesChanged = true;
+        }
+        restored++;
+      } catch (_) {
+        failed++;
+      }
+    }
+  }
+
+  if (localFoldersChanged) {
+    await local.set({ [LOCAL_FOLDERS_KEY]: localFolders }).catch(() => {});
+  }
+  if (localTitlesChanged) {
+    await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
+  }
+  if (affectedUrls.size > 0) {
+    const keysToRemove = [];
+    const keysToUpdate = {};
+    for (const url of affectedUrls) {
+      const rec = byUrl.get(url);
+      if (!rec) continue;
+      const remainingItems = flatItems.filter((other) => isHiddenCandidate(other) && other.url === url);
+      if (remainingItems.length === 0) {
+        keysToRemove.push(rec.key);
+        byUrl.delete(url);
+      } else {
+        const remainingTitles = remainingItems
+          .map((other) => {
+            const otherInfo = hiddenMap.get(other.id);
+            return otherInfo && otherInfo.title ? otherInfo.title : null;
+          })
+          .filter(Boolean);
+        if (remainingTitles.length > 0) {
+          const compactTitles = allSame(remainingTitles) ? [remainingTitles[0]] : remainingTitles;
+          const updatedEntry = makeEntryValue(url, compactTitles, rec.entry.m === 1);
+          keysToUpdate[rec.key] = updatedEntry;
+          byUrl.set(url, { key: rec.key, entry: updatedEntry, rawTitles: compactTitles.slice() });
+        }
+      }
+    }
+    if (keysToRemove.length > 0) await sync.remove(keysToRemove).catch(() => {});
+    if (Object.keys(keysToUpdate).length > 0) await sync.set(keysToUpdate).catch(() => {});
+  }
+
+  return { restored, failed };
 }
 
 function showManyText(ids) {
@@ -737,18 +1055,8 @@ function showManyText(ids) {
     ]);
     const { byUrl, usedKeys, legacy } = parseSyncMap(all);
     await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-    let restored = 0;
-    let failed = 0;
-    for (const item of flatItems) {
-      if (!validIds.has(item.id)) continue;
-      try {
-        await showOneUnsafe(item, flatItems, byUrl, localTitles, localFolders);
-        restored++;
-      } catch (_) {
-        failed++;
-      }
-    }
-    return { restored, failed };
+    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
+    return restoreBatchUnsafe((item) => validIds.has(item.id), flatItems, byUrl, localTitles, localFolders);
   });
 }
 
@@ -762,21 +1070,19 @@ function showAllText() {
     ]);
     const { byUrl, usedKeys, legacy } = parseSyncMap(all);
     await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-    const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
-    let restored = 0;
-    let failed = 0;
-    for (const item of flatItems) {
-      const canRestoreFolder = isHiddenFolderCandidate(item) && typeof localFolders[item.id] === 'string' && localFolders[item.id] !== '';
-      const canRestoreBm = isHiddenCandidate(item) && hiddenMap.has(item.id);
-      if (!canRestoreFolder && !canRestoreBm) continue;
-      try {
-        await showOneUnsafe(item, flatItems, byUrl, localTitles, localFolders);
-        restored++;
-      } catch (_) {
-        failed++;
-      }
-    }
-    return { restored, failed };
+    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
+    return restoreBatchUnsafe(
+      (item, hiddenMap) => {
+        const canRestoreFolder = isHiddenFolderCandidate(item) &&
+          typeof localFolders[item.id] === 'string' && localFolders[item.id] !== '';
+        const canRestoreBm = isHiddenCandidate(item) && hiddenMap.has(item.id);
+        return canRestoreFolder || canRestoreBm;
+      },
+      flatItems,
+      byUrl,
+      localTitles,
+      localFolders
+    );
   });
 }
 
@@ -861,7 +1167,7 @@ function setTitle(id, title) {
   return serialized(async () => {
     if (typeof title !== 'string') throw new Error(t('errInvalidName'));
     const cleaned = title.trim();
-    if (cleaned === '') throw new Error(t('errInvalidName'));
+    if (cleaned === '' || cleaned.length > MAX_BACKUP_TITLE_LEN) throw new Error(t('errInvalidName'));
     const [{ item, flatItems }, all, localTitles, localFolders] = await Promise.all([
       getBarBookmarkContext(id),
       sync.get(null),
@@ -870,43 +1176,53 @@ function setTitle(id, title) {
     ]);
     if (isSeparator(item)) throw new Error(t('errCannotRenameSeparator'));
 
-    const wasHidden = item.title === '';
     const { byUrl, usedKeys, legacy } = parseSyncMap(all);
-    if (wasHidden && item.url) {
+    if (item.title === '' && item.url) {
       await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+      await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
     }
-    const hiddenMap = wasHidden && item.url ? resolveHiddenMap(flatItems, byUrl, localTitles) : null;
+    const hiddenMap = (item.title === '' && item.url) ? resolveHiddenMap(flatItems, byUrl, localTitles) : null;
 
+    // Hidden folder: keep it icon-only on the bar and update its locally backed-up folder name.
+    if (!item.url && item.title === '' && typeof localFolders[item.id] === 'string' && localFolders[item.id] !== '') {
+      localFolders[item.id] = cleaned;
+      await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
+      return;
+    }
+
+    // Hidden bookmark: keep it icon-only on the bar and update its backed-up title in sync + local storage.
+    if (item.url && item.title === '' && hiddenMap && hiddenMap.has(item.id)) {
+      const { key: slotKey, entry: prevSync } = findSlotForUrl(item.url, usedKeys, byUrl);
+      const orderedTitles = [];
+      for (const candidate of flatItems) {
+        if (!isHiddenCandidate(candidate) || candidate.url !== item.url) continue;
+        if (candidate.id === item.id) {
+          orderedTitles.push(cleaned);
+        } else {
+          const info = hiddenMap.get(candidate.id);
+          if (info && info.title) orderedTitles.push(info.title);
+        }
+      }
+      const compactTitles = allSame(orderedTitles) ? [orderedTitles[0]] : orderedTitles;
+      // Clear legacy verification flag when this was the sole item and the user explicitly saved a name.
+      const keepLegacyFlag = !!(prevSync && prevSync.m === 1 && orderedTitles.length > 1);
+      const nextSyncEntry = makeEntryValue(item.url, compactTitles, keepLegacyFlag);
+      await sync.set({ [slotKey]: nextSyncEntry });
+      localTitles[item.id] = { u: item.url, t: cleaned };
+      await local.set({ [LOCAL_TITLES_KEY]: localTitles });
+      usedKeys.add(slotKey);
+      byUrl.set(item.url, { key: slotKey, entry: nextSyncEntry, rawTitles: compactTitles.slice() });
+      return;
+    }
+
+    // Visible item or missing-name item: update Chrome's bookmark/folder title directly.
     await bm.update(item.id, { title: cleaned });
     item.title = cleaned;
 
-    if (item.url) {
-      if (Object.prototype.hasOwnProperty.call(localTitles, item.id)) {
-        delete localTitles[item.id];
-        await local.set({ [LOCAL_TITLES_KEY]: localTitles });
-      }
-      // Clean up or compact the synced backup if this bookmark was hidden before renaming.
-      const rec = wasHidden ? byUrl.get(item.url) : null;
-      if (rec) {
-        const remainingItems = flatItems.filter((other) =>
-          other.id !== item.id && isHiddenCandidate(other) && other.url === item.url
-        );
-        if (remainingItems.length === 0) {
-          await sync.remove(rec.key);
-        } else {
-          const remainingTitles = remainingItems
-            .map((other) => {
-              const info = hiddenMap && hiddenMap.get(other.id);
-              return info && info.title ? info.title : null;
-            })
-            .filter(Boolean);
-          if (remainingTitles.length > 0) {
-            const compactTitles = allSame(remainingTitles) ? [remainingTitles[0]] : remainingTitles;
-            await sync.set({ [rec.key]: makeEntryValue(item.url, compactTitles, rec.entry.m === 1) });
-          }
-        }
-      }
-    } else if (Object.prototype.hasOwnProperty.call(localFolders, item.id)) {
+    if (item.url && Object.prototype.hasOwnProperty.call(localTitles, item.id)) {
+      delete localTitles[item.id];
+      await local.set({ [LOCAL_TITLES_KEY]: localTitles });
+    } else if (!item.url && Object.prototype.hasOwnProperty.call(localFolders, item.id)) {
       delete localFolders[item.id];
       await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
     }
@@ -921,7 +1237,8 @@ function cleanupOrphans() {
       getLocalMap(LOCAL_TITLES_KEY),
       getLocalMap(LOCAL_FOLDERS_KEY)
     ]);
-    const { byUrl, allSyncEntries } = parseSyncMap(all);
+    const { byUrl, usedKeys, allSyncEntries } = parseSyncMap(all);
+    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
     const syncOrphans = findOrphanSyncEntries(flatItems, allSyncEntries, byUrl);
     const folderOrphans = findOrphanFolderIds(flatItems, localFolders);
     if (syncOrphans.length > 0) {
@@ -931,7 +1248,7 @@ function cleanupOrphans() {
       for (const id of folderOrphans) delete localFolders[id];
       await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
     }
-    const localRemoved = await pruneStaleLocalTitles(flatItems, byUrl, localTitles);
+    const localRemoved = await pruneStaleLocalTitles(flatItems, localTitles);
     const visibleRemoved = syncOrphans.length + folderOrphans.length;
     return { removed: visibleRemoved > 0 ? visibleRemoved : localRemoved };
   });
@@ -939,11 +1256,34 @@ function cleanupOrphans() {
 
 function exportBackup() {
   return serialized(async () => {
-    const [all, localFolders] = await Promise.all([
+    const [{ flatItems }, all, localTitles, localFolders] = await Promise.all([
+      loadBarsWithItems(),
       sync.get(null),
+      getLocalMap(LOCAL_TITLES_KEY),
       getLocalMap(LOCAL_FOLDERS_KEY)
     ]);
-    const { byUrl } = parseSyncMap(all);
+    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
+    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
+    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
+    // Include any active localTitles whose URL still isn't in byUrl (e.g. if sync quota prevented healing).
+    const extraByUrl = new Map();
+    for (const item of flatItems) {
+      if (!isHiddenCandidate(item) || byUrl.has(item.url)) continue;
+      const rec = localTitles[item.id];
+      if (!isPlainObject(rec) || rec.u !== item.url || typeof rec.t !== 'string' || rec.t === '') continue;
+      if (!extraByUrl.has(item.url)) extraByUrl.set(item.url, []);
+      extraByUrl.get(item.url).push(rec.t);
+    }
+    const entries = [
+      ...[...byUrl.values()].map(({ entry }) => ({
+        url: entry.u,
+        titles: entryTitles(entry)
+      })),
+      ...[...extraByUrl.entries()].map(([url, titles]) => ({
+        url,
+        titles: allSame(titles) ? [titles[0]] : titles
+      }))
+    ];
     const folders = Object.entries(localFolders)
       .filter(([id, title]) => isValidId(id) && typeof title === 'string' && title !== '')
       .map(([id, title]) => ({ id, title }));
@@ -951,10 +1291,7 @@ function exportBackup() {
       format: BACKUP_FORMAT,
       version: BACKUP_VERSION,
       exportedAt: new Date().toISOString(),
-      entries: [...byUrl.values()].map(({ entry }) => ({
-        url: entry.u,
-        titles: entryTitles(entry)
-      })),
+      entries,
       folders
     };
   });
@@ -962,24 +1299,28 @@ function exportBackup() {
 
 function importBackup(payload) {
   return serialized(async () => {
-    if (!payload || typeof payload !== 'object' || payload.format !== BACKUP_FORMAT) {
+    if (!isPlainObject(payload) || payload.format !== BACKUP_FORMAT) {
       throw new Error(t('errInvalidBackup'));
     }
     if (!Array.isArray(payload.entries) || payload.entries.length > SYNC_MAX_ITEMS) {
       throw new Error(t('errInvalidBackupEntries'));
     }
-    const [all, localFolders] = await Promise.all([
+    const [all, localFolders, initialBytes] = await Promise.all([
       sync.get(null),
-      getLocalMap(LOCAL_FOLDERS_KEY)
+      getLocalMap(LOCAL_FOLDERS_KEY),
+      sync.bytesInUse(null).catch(() => 0)
     ]);
     const { byUrl, usedKeys } = parseSyncMap(all);
+    let totalSyncItems = Object.keys(all).length;
+    let estimatedBytes = initialBytes;
+    let quotaHit = false;
     let imported = 0;
     let skipped = 0;
     let invalid = 0;
     const toWrite = {};
 
     for (const raw of payload.entries) {
-      if (!raw || typeof raw !== 'object' || !isAllowedBackupUrl(raw.url)) {
+      if (!isPlainObject(raw) || !isAllowedBackupUrl(raw.url)) {
         invalid++;
         continue;
       }
@@ -1003,13 +1344,20 @@ function importBackup(payload) {
       const { key } = findSlotForUrl(raw.url, usedKeys, byUrl);
       const compact = allSame(cleanTitles) ? [cleanTitles[0]] : cleanTitles;
       const value = makeEntryValue(raw.url, compact, false);
-      if (entryByteSize(key, value) > SYNC_MAX_ITEM_BYTES) {
+      const itemBytes = entryByteSize(key, value);
+      if (itemBytes > SYNC_MAX_ITEM_BYTES) {
         invalid++;
         continue;
       }
+      if (totalSyncItems >= SYNC_MAX_ITEMS || estimatedBytes + itemBytes > SYNC_QUOTA_BYTES) {
+        quotaHit = true;
+        break;
+      }
       toWrite[key] = value;
       usedKeys.add(key);
-      byUrl.set(raw.url, { key, entry: value });
+      byUrl.set(raw.url, { key, entry: value, rawTitles: compact.slice() });
+      totalSyncItems++;
+      estimatedBytes += itemBytes;
       imported++;
     }
 
@@ -1021,7 +1369,7 @@ function importBackup(payload) {
       } else {
         let foldersChanged = false;
         for (const f of payload.folders) {
-          if (!f || typeof f !== 'object' || !isValidId(f.id) || typeof f.title !== 'string') {
+          if (!isPlainObject(f) || !isValidId(f.id) || typeof f.title !== 'string') {
             invalid++;
             continue;
           }
@@ -1040,6 +1388,10 @@ function importBackup(payload) {
         }
         if (foldersChanged) await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
       }
+    }
+
+    if (quotaHit) {
+      throw new Error(t('errSyncQuotaExceeded'));
     }
 
     return { imported, skipped, invalid };

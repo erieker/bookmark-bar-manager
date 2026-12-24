@@ -157,6 +157,7 @@
   "errCannotRenameSeparator": { "message": "Trenner können nicht umbenannt werden" },
   "errInvalidBackup": { "message": "Ungültige Backup-Datei" },
   "errInvalidBackupEntries": { "message": "Backup-Einträge ungültig oder zu groß" },
+  "errSyncQuotaExceeded": { "message": "Chrome-Sync-Speicherlimit erreicht" },
   "errUnknownAction": { "message": "Unbekannte Aktion" },
   "errUntrustedSender": { "message": "Absender nicht erlaubt" },
   "errSidePanelUnavailable": { "message": "Seitenleiste nicht verfügbar" }

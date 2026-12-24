@@ -157,6 +157,7 @@
   "errCannotRenameSeparator": { "message": "Separators cannot be renamed" },
   "errInvalidBackup": { "message": "Invalid backup file" },
   "errInvalidBackupEntries": { "message": "Backup entries are invalid or too large" },
+  "errSyncQuotaExceeded": { "message": "Chrome Sync storage limit reached" },
   "errUnknownAction": { "message": "Unknown action" },
   "errUntrustedSender": { "message": "Sender not allowed" },
   "errSidePanelUnavailable": { "message": "Side panel unavailable" }
