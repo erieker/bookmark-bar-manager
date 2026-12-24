@@ -7,7 +7,7 @@
 ## Deutsch
 
 ### Überblick
-**Bookmark Bar Manager** (Entwickler: Eugen Rieker) hilft dir, die Namen einzelner Lesezeichen in deiner Chrome-Lesezeichenleiste auszublenden, Trenner einzufügen und deine Leiste zu ordnen. Der Entwickler betreibt **keinen eigenen Server** und erhebt **keine Nutzungsstatistiken, Werbe- oder Tracking-Daten**.
+**Bookmark Bar Manager** hilft dir, die Namen einzelner Lesezeichen in deiner Chrome-Lesezeichenleiste auszublenden, Trenner einzufügen und deine Leiste zu ordnen. Der Entwickler betreibt **keinen eigenen Server** und erhebt **keine Nutzungsstatistiken, Werbe- oder Tracking-Daten**.
 
 ### Welche Daten verarbeitet werden
 Wenn du den Text eines Lesezeichens ausblendest, speichert die Erweiterung:
@@ -40,7 +40,6 @@ Es erfolgt **keine** Weitergabe, kein Verkauf und keine Auswertung deiner Daten 
 Sollten sich Funktionen oder Datenflüsse ändern, wird diese Seite mit neuem Aktualisierungsdatum angepasst.
 
 ### Kontakt
-Eugen Rieker  
 Support & Datenschutz-Anfragen: https://github.com/erieker/bookmark-bar-manager/issues
 
 ---
@@ -48,7 +47,7 @@ Support & Datenschutz-Anfragen: https://github.com/erieker/bookmark-bar-manager/
 ## English
 
 ### Overview
-**Bookmark Bar Manager** (developer: Eugen Rieker) lets you hide individual bookmark names on the Chrome bookmarks bar, add visual separators, and reorder items. The developer operates **no backend server** and collects **no analytics, advertising, or tracking data**.
+**Bookmark Bar Manager** lets you hide individual bookmark names on the Chrome bookmarks bar, add visual separators, and reorder items. The developer operates **no backend server** and collects **no analytics, advertising, or tracking data**.
 
 ### What Data Is Handled
 Only when you hide a bookmark's name, the extension stores:
@@ -81,5 +80,4 @@ Data is **never** sold, rented, or shared with third parties, and is never used 
 Any future changes to how data is handled will be reflected on this page with an updated date.
 
 ### Contact
-Eugen Rieker  
 Support & privacy inquiries: https://github.com/erieker/bookmark-bar-manager/issues

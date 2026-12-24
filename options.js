@@ -1,5 +1,4 @@
 // Bookmark Bar Manager - Options & Side Panel Script
-// Author: Eugen Rieker
 // Version: 1.2.0
 
 let barGroups = [];
