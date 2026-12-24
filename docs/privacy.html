@@ -8,12 +8,32 @@
   <style>
     :root {
       color-scheme: light dark;
-      --bg: light-dark(#f5f6f8, #181a1f);
-      --surface: light-dark(#ffffff, #22252b);
-      --border: light-dark(#e6e8ec, #353a44);
-      --text: light-dark(#202124, #e8eaed);
-      --muted: light-dark(#5f6368, #a6adb8);
-      --accent: light-dark(#2563eb, #66a3ff);
+      --bg: #f5f6f8;
+      --surface: #ffffff;
+      --border: #e6e8ec;
+      --text: #202124;
+      --muted: #5f6368;
+      --accent: #2563eb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #181a1f;
+        --surface: #22252b;
+        --border: #353a44;
+        --text: #e8eaed;
+        --muted: #a6adb8;
+        --accent: #66a3ff;
+      }
+    }
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(#f5f6f8, #181a1f);
+        --surface: light-dark(#ffffff, #22252b);
+        --border: light-dark(#e6e8ec, #353a44);
+        --text: light-dark(#202124, #e8eaed);
+        --muted: light-dark(#5f6368, #a6adb8);
+        --accent: light-dark(#2563eb, #66a3ff);
+      }
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -90,6 +110,7 @@
     <h3>Kontakt</h3>
     <p>Eugen Rieker · Support &amp; Datenschutz-Anfragen: <a href="https://github.com/erieker/bookmark-bar-manager/issues">github.com/erieker/bookmark-bar-manager/issues</a></p>
 
+    <section lang="en">
     <h2>English</h2>
 
     <h3>Overview</h3>
@@ -131,6 +152,7 @@
 
     <h3>Contact</h3>
     <p>Eugen Rieker · Support &amp; privacy inquiries: <a href="https://github.com/erieker/bookmark-bar-manager/issues">github.com/erieker/bookmark-bar-manager/issues</a></p>
+    </section>
 
     <p style="margin-top:28px;font-size:13px;"><a href="index.html">← Zurück zur Übersicht</a></p>
   </main>

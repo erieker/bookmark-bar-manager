@@ -26,7 +26,7 @@ FEATURES
 • Safe duplicate handling — hide multiple bookmarks that share the same web address, even with different names
 • Search and status filters — quickly find items by name, domain, hidden state, missing names, folders, or separators
 • Bulk restore and hide — show or hide all bookmark names in one click (with a confirmation step)
-• JSON backup export and import — save a local copy of all backed-up bookmark and folder names before uninstalling or switching browsers
+• JSON backup export and import — save a local copy of all backed-up bookmark names (plus local folder names for this Chrome profile) before uninstalling or migrating bookmarks
 • Cleanup and recovery tools — detect unused backups, restore missing names inline, and repair outdated separators
 • Automatic English/German language and light/dark theme — adapts seamlessly to your browser settings
 
@@ -81,7 +81,7 @@ English (localized in English & German via `_locales/en` and `_locales/de`)
 | Permission | Type | Justification |
 |------------|------|---------------|
 | `bookmarks` | permissions | Required to list bookmarks in the user's bookmarks bar(s) (both Google account-synced and local-only bars), clear/restore individual bookmark titles, reorder items, insert/remove separator bookmarks, and repair outdated separators. |
-| `storage` | permissions | Required to persist original bookmark titles so users can restore them later and sync them across their own devices via Chrome Sync (`chrome.storage.sync`), and to keep a small local per-device mapping and cache flag (`chrome.storage.local`). |
+| `storage` | permissions | Required to persist original bookmark titles and the opt-in keyboard shortcuts toggle across the user's devices via Chrome Sync (`chrome.storage.sync`), and to keep hidden folder names, a per-device duplicate-URL mapping, and separator favicon cache flags locally (`chrome.storage.local`). |
 | `favicon` | permissions | Required to display existing website favicons next to bookmarks on the extension's own settings page and side panel so users can visually identify icon-only bookmarks whose names are currently hidden. |
 | `sidePanel` | permissions | Required to let users open the Bookmark Bar Manager inside Chrome's native side panel alongside their active webpage (via the popup button or keyboard shortcut). |
 
@@ -91,7 +91,7 @@ No `host_permissions`, `tabs`, `<all_urls>`, or content scripts are requested.
 
 ### Data Collection
 
-**Does the extension collect user data?** Yes (only bookmark titles and URLs of items whose names the user chooses to hide are stored in `chrome.storage.sync`, which transmits them to Google's servers as part of Chrome Sync — never to the developer or any third party).
+**Does the extension collect user data?** Yes (only bookmark titles and URLs of items whose names the user chooses to hide — plus an opt-in boolean setting for keyboard shortcuts — are stored in `chrome.storage.sync`, which transmits them to Google's servers as part of Chrome Sync, never to the developer or any third party; hidden folder names stay strictly local in `chrome.storage.local`).
 
 | Data Type | Collected? | Transmitted Off-Device? | Purpose | Shared with Third Parties? |
 |-----------|-----------|------------------------|---------|---------------------------|

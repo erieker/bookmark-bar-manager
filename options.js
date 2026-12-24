@@ -48,8 +48,6 @@ function showStatus(msg, opts = false) {
 
   const el = document.getElementById('status-msg');
   const textSpan = document.createElement('span');
-  textSpan.setAttribute('role', isError ? 'alert' : 'status');
-  textSpan.setAttribute('aria-live', isError ? 'assertive' : 'polite');
   textSpan.textContent = msg;
   const nodes = [textSpan];
   if (undoFn) {
@@ -71,6 +69,7 @@ function showStatus(msg, opts = false) {
   el.classList.toggle('error', isError);
   el.classList.toggle('has-undo', !!undoFn);
   el.classList.add('show');
+  announce(msg, isError);
   clearTimeout(statusTimer);
   const duration = undoFn ? 7000 : (isError ? 4200 : 2600);
   statusTimer = setTimeout(() => {
@@ -79,9 +78,10 @@ function showStatus(msg, opts = false) {
   }, duration);
 }
 
-function announce(msg) {
+function announce(msg, isError = false) {
   const region = document.getElementById('live-region');
   if (!region) return;
+  region.setAttribute('aria-live', isError ? 'assertive' : 'polite');
   region.textContent = '';
   clearTimeout(liveTimer);
   liveTimer = setTimeout(() => { region.textContent = msg; }, 120);
@@ -433,7 +433,9 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
   const displayName = bm.isFolder
     ? (bm.originalTitle || bm.title || t('folderUnnamed'))
     : (bm.originalTitle || t('bookmarkUnnamed'));
-  li.appendChild(makeDragHandle(displayName, canDrag));
+  const itemHost = bm.url ? hostOf(bm.url) : '';
+  const handleLabel = (bm.isMissingName && itemHost) ? `${displayName} (${itemHost})` : displayName;
+  li.appendChild(makeDragHandle(handleLabel, canDrag));
 
   const frame = document.createElement('span');
   frame.className = 'favicon-frame';
@@ -551,6 +553,7 @@ function prefersReducedMotion() {
 }
 
 function jumpToRow(itemId) {
+  if (busy) return;
   const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(itemId) : itemId;
   let row = document.querySelector(`.bookmark-item[data-item-id="${safeId}"]`);
   if (!row && isFiltered()) {
@@ -743,18 +746,23 @@ function renderBars() {
   container.replaceChildren(...topNodes, ...cards);
 }
 
-function setControlsDisabled(disabled) {
+function setControlsDisabled(disabled, preserveEl = null) {
   document.querySelectorAll(
-    '#bars-container button, #bars-container input[type="checkbox"], .toolbar-card button, .toolbar-card input, .toolbar-card select, #refresh-btn'
-  ).forEach((el) => { el.disabled = disabled; });
+    '#preview-container button, #bars-container button, #bars-container input[type="checkbox"], .toolbar-card button, .toolbar-card input, .toolbar-card select, #refresh-btn'
+  ).forEach((el) => {
+    if (disabled && preserveEl && el === preserveEl) return;
+    el.disabled = disabled;
+  });
 }
 
-async function runAction(fn) {
-  if (busy) return;
+async function runAction(fn, opts = {}) {
+  if (busy) return false;
   busy = true;
-  setControlsDisabled(true);
+  setControlsDisabled(true, opts.preserveEl || null);
+  let ok = false;
   try {
     await fn();
+    ok = true;
   } catch (err) {
     showStatus(t('statusErrorPrefix', err.message), true);
   } finally {
@@ -763,9 +771,19 @@ async function runAction(fn) {
     document.querySelectorAll('.toolbar-card button, .toolbar-card input, .toolbar-card select, #refresh-btn')
       .forEach((el) => { el.disabled = false; });
   }
+  return ok;
 }
 
 // ---------- Inline name editor ----------
+
+function cancelInlineNameEditor(restoreFocusId = null) {
+  renderBars();
+  if (restoreFocusId) {
+    const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(restoreFocusId) : restoreFocusId;
+    const btn = document.querySelector(`.bookmark-item[data-item-id="${safeId}"] button[data-action="openNameEditor"]`);
+    if (btn) btn.focus({ preventScroll: true });
+  }
+}
 
 function openInlineNameEditor(actionsEl, { id, host, initial, wasHidden, url }) {
   const wrap = document.createElement('div');
@@ -790,7 +808,7 @@ function openInlineNameEditor(actionsEl, { id, host, initial, wasHidden, url }) 
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      loadBookmarks({ silent: true });
+      cancelInlineNameEditor(id);
     }
   });
 
@@ -804,6 +822,7 @@ function openInlineNameEditor(actionsEl, { id, host, initial, wasHidden, url }) 
   cancelBtn.className = 'btn btn-neutral';
   cancelBtn.textContent = t('dialogCancel');
   cancelBtn.dataset.action = 'cancelNameEditor';
+  cancelBtn.dataset.id = id;
 
   form.append(input, saveBtn, cancelBtn);
   wrap.appendChild(form);
@@ -884,7 +903,6 @@ function finishDrag(commit) {
           showStatus(t('statusUndone'));
         })
       });
-      announce(t('movedToPos', shownPos));
     });
   } else if (!commit) {
     announce(t('dragCancelled'));
@@ -994,7 +1012,11 @@ function clearKbGrab(restoreFocus = false) {
 
 function onHandleKeyDown(e) {
   const handle = e.target.closest('.drag-handle');
-  if (!handle || handle.disabled || busy || isFiltered()) return;
+  if (!handle || handle.disabled || isFiltered()) return;
+  if (busy) {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === ' ') e.preventDefault();
+    return;
+  }
   const item = handle.closest('.bookmark-item');
   const list = item && item.closest('.bookmark-list');
   if (!item || !list) return;
@@ -1034,7 +1056,8 @@ function onHandleKeyDown(e) {
     await sendMsg({ action: 'moveBookmark', bookmarkId: movedId, targetIndex: targetSlot });
     const newPos = e.key === 'ArrowUp' ? oldIndex : oldIndex + 2;
     announce(t('movedToPos', newPos));
-  }).then(() => {
+  }, { preserveEl: handle }).then((ok) => {
+    if (!ok) return;
     const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(movedId) : movedId;
     const newItem = document.querySelector(`.bookmark-item[data-item-id="${safeId}"]`);
     const newHandle = newItem && newItem.querySelector('.drag-handle');
@@ -1107,18 +1130,25 @@ function handleClick(e) {
   if (!btn) return;
   const action = btn.dataset.action;
   if (action === 'openNameEditor') {
-    const actionsEl = btn.closest('.actions');
+    const itemId = btn.dataset.id;
+    const props = {
+      id: itemId,
+      host: btn.dataset.host,
+      initial: btn.dataset.initial || '',
+      wasHidden: btn.dataset.wasHidden === '1',
+      url: btn.dataset.url || ''
+    };
+    let actionsEl = btn.closest('.actions');
+    if (document.querySelector('.inline-name-form')) {
+      renderBars();
+      const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(itemId) : itemId;
+      actionsEl = document.querySelector(`.bookmark-item[data-item-id="${safeId}"] .actions`);
+    }
     if (actionsEl) {
-      openInlineNameEditor(actionsEl, {
-        id: btn.dataset.id,
-        host: btn.dataset.host,
-        initial: btn.dataset.initial || '',
-        wasHidden: btn.dataset.wasHidden === '1',
-        url: btn.dataset.url || ''
-      });
+      openInlineNameEditor(actionsEl, props);
     }
   } else if (action === 'cancelNameEditor') {
-    loadBookmarks({ silent: true });
+    cancelInlineNameEditor(btn.dataset.id || null);
   } else if (action === 'removeSeparator') {
     const meta = findItemMeta(btn.dataset.id);
     runAction(async () => {
@@ -1169,12 +1199,10 @@ function handleSubmit(e) {
   }
   const bookmarkId = form.dataset.id;
   const prevTitle = form.dataset.prevTitle || '';
-  const wasHidden = form.dataset.wasHidden === '1';
   runAction(async () => {
     await sendMsg({ action: 'setTitle', bookmarkId, title });
-    const undo = prevTitle ? () => runAction(async () => {
+    const undo = (prevTitle && prevTitle !== title) ? () => runAction(async () => {
       await sendMsg({ action: 'setTitle', bookmarkId, title: prevTitle });
-      if (wasHidden) await sendMsg({ action: 'hideText', bookmarkId });
       showStatus(t('statusUndone'));
     }) : null;
     showStatus(t('statusNameSaved'), { undo });
