@@ -1,18 +1,26 @@
 // Bookmark Bar Manager - Options & Side Panel Script
-// Version: 1.2.0
+// Version: 1.2.1
 
 let barGroups = [];
+let outsideItems = [];
+let orphans = [];
 let storageInfo = null;
 let statusTimer = null;
 let reloadTimer = null;
+let reloadPending = false;
 let liveTimer = null;
 let highlightTimer = null;
 let pendingUndo = null;
+let lastFocusKey = null;
 let busy = false;
 let searchQuery = '';
 let statusFilter = 'all';
 let activeDrag = null;
 let kbGrab = null;
+
+const NARROW_QUERY = '(max-width: 520px)'; // side panel, same value as in options.html
+const NOTICE_KEY = 'bbm_ui_notice_dismissed';
+const MAX_BANNER_NAMES = 5;
 
 function t(key, ...subs) {
   if (chrome.i18n && typeof chrome.i18n.getMessage === 'function') {
@@ -43,7 +51,7 @@ function applyI18n() {
 function showStatus(msg, opts = false) {
   const isError = typeof opts === 'boolean' ? opts : !!(opts && opts.isError);
   const undoFn = (opts && typeof opts === 'object' && typeof opts.undo === 'function') ? opts.undo : null;
-  pendingUndo = undoFn;
+  pendingUndo = undoFn ? { fn: undoFn, focusKey: lastFocusKey } : null;
 
   const el = document.getElementById('status-msg');
   const textSpan = document.createElement('span');
@@ -54,27 +62,40 @@ function showStatus(msg, opts = false) {
     undoBtn.type = 'button';
     undoBtn.className = 'status-undo-btn';
     undoBtn.textContent = t('undoBtn');
-    undoBtn.addEventListener('click', () => {
-      if (busy) return;
-      const fn = pendingUndo;
-      pendingUndo = null;
-      el.classList.remove('show', 'has-undo');
-      clearTimeout(statusTimer);
-      if (fn) fn();
-    }, { once: true });
+    undoBtn.title = t('undoKeyHint', undoKeyLabel());
+    undoBtn.addEventListener('click', runUndo);
     nodes.push(undoBtn);
   }
   el.replaceChildren(...nodes);
   el.classList.toggle('error', isError);
   el.classList.toggle('has-undo', !!undoFn);
   el.classList.add('show');
-  announce(msg, isError);
+  announce(undoFn ? `${msg}. ${t('undoKeyHint', undoKeyLabel())}` : msg, isError);
+  startStatusTimer(undoFn ? 10000 : (isError ? 4200 : 2600));
+}
+
+function startStatusTimer(duration) {
   clearTimeout(statusTimer);
-  const duration = undoFn ? 7000 : (isError ? 4200 : 2600);
-  statusTimer = setTimeout(() => {
-    pendingUndo = null;
-    el.classList.remove('show', 'has-undo');
-  }, duration);
+  statusTimer = setTimeout(hideStatus, duration);
+}
+
+function hideStatus() {
+  pendingUndo = null;
+  clearTimeout(statusTimer);
+  document.getElementById('status-msg').classList.remove('show', 'has-undo');
+}
+
+function undoKeyLabel() {
+  if (/Mac/i.test(navigator.platform)) return '⌘Z';
+  return document.documentElement.lang === 'de' ? 'Strg+Z' : 'Ctrl+Z';
+}
+
+function runUndo() {
+  if (busy || !pendingUndo) return;
+  const { fn, focusKey } = pendingUndo;
+  hideStatus();
+  focusByKey(focusKey);
+  fn();
 }
 
 function announce(msg, isError = false) {
@@ -97,21 +118,74 @@ function sendMsg(payload) {
   });
 }
 
-function askConfirm(title, message, okLabel) {
+function openDialog({ title, message, okLabel, list = [], infoOnly = false }) {
   const dialog = document.getElementById('confirm-dialog');
   document.getElementById('confirm-title').textContent = title;
   document.getElementById('confirm-message').textContent = message;
-  document.getElementById('confirm-ok-btn').textContent = okLabel || t('dialogConfirm');
+  const listEl = document.getElementById('confirm-list');
+  listEl.hidden = list.length === 0;
+  listEl.replaceChildren(...list.map((text) => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    return li;
+  }));
+  document.getElementById('confirm-cancel-btn').hidden = infoOnly;
+  const okBtn = document.getElementById('confirm-ok-btn');
+  okBtn.textContent = okLabel;
   return new Promise((resolve) => {
-    const onClose = () => {
-      dialog.removeEventListener('close', onClose);
+    dialog.addEventListener('close', () => {
       const val = dialog.returnValue;
       dialog.returnValue = '';
       resolve(val === 'confirm');
-    };
-    dialog.addEventListener('close', onClose);
+    }, { once: true });
     dialog.showModal();
+    if (infoOnly) okBtn.focus();
   });
+}
+
+function askConfirm(title, message, okLabel, list) {
+  return openDialog({ title, message, okLabel, list });
+}
+
+// ---------- Keyboard focus ----------
+
+// Every action redraws the list. Controls carry a key that stays the same, so the focus can return to its place.
+function focusKeyOf(el) {
+  if (!el || el === document.body) return null;
+  if (el.dataset.focusKey) return el.dataset.focusKey;
+  return el.id && el.closest('.toolbar-card, .refresh-card') ? `#${el.id}` : null;
+}
+
+function focusByKey(key) {
+  if (!key) return;
+  const el = key.startsWith('#')
+    ? document.getElementById(key.slice(1))
+    : document.querySelector(`[data-focus-key="${CSS.escape(key)}"]`);
+  (el || document.getElementById('bars-container')).focus({ preventScroll: true });
+}
+
+// One tab stop per group of small buttons; arrow keys, Home and End move inside the group.
+function makeToolbar(group, label) {
+  group.setAttribute('role', 'toolbar');
+  group.setAttribute('aria-label', label);
+  group.querySelectorAll('button').forEach((btn, i) => { btn.tabIndex = i === 0 ? 0 : -1; });
+}
+
+function onToolbarFocusIn(e) {
+  const group = e.target.closest('[role="toolbar"]');
+  if (!group) return;
+  group.querySelectorAll('button').forEach((btn) => { btn.tabIndex = btn === e.target ? 0 : -1; });
+}
+
+function onToolbarKeyDown(e) {
+  const group = e.target.closest('[role="toolbar"]');
+  if (!group || e.ctrlKey || e.metaKey || e.altKey) return;
+  const buttons = Array.from(group.querySelectorAll('button'));
+  const index = buttons.indexOf(e.target);
+  const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: buttons.length - 1 }[e.key];
+  if (next === undefined) return;
+  e.preventDefault();
+  if (buttons[next]) buttons[next].focus();
 }
 
 function formatBytes(bytes) {
@@ -298,6 +372,7 @@ function updateStorageMeta() {
 }
 
 async function loadBookmarks({ silent = false } = {}) {
+  reloadPending = false;
   const container = document.getElementById('bars-container');
   if (!silent) {
     container.replaceChildren(
@@ -307,6 +382,8 @@ async function loadBookmarks({ silent = false } = {}) {
   try {
     const data = await sendMsg({ action: 'getBookmarks' });
     barGroups = Array.isArray(data && data.bars) ? data.bars : [];
+    outsideItems = Array.isArray(data && data.outside) ? data.outside : [];
+    orphans = Array.isArray(data && data.orphans) ? data.orphans : [];
     storageInfo = (data && data.storage) || null;
     const shortcutsToggle = document.getElementById('shortcuts-toggle');
     if (shortcutsToggle && data && data.settings) {
@@ -321,17 +398,31 @@ async function loadBookmarks({ silent = false } = {}) {
   }
 }
 
-function scheduleLiveReload() {
-  if (busy || activeDrag || kbGrab || document.querySelector('.inline-name-form')) return;
-  clearTimeout(reloadTimer);
-  reloadTimer = setTimeout(() => {
-    if (!busy && !activeDrag && !kbGrab && !document.querySelector('.inline-name-form')) {
-      loadBookmarks({ silent: true });
-    }
-  }, 150);
+function isEditingList() {
+  return !!(busy || activeDrag || kbGrab || document.querySelector('.inline-name-form'));
 }
 
-function makeAddRow(barId, position, alwaysVisible = false) {
+function scheduleLiveReload() {
+  reloadPending = true;
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(flushLiveReload, 150);
+}
+
+// Changes made in Chrome wait while the user edits a name or moves an item, and are caught up right after.
+function flushLiveReload() {
+  if (!reloadPending || isEditingList()) return;
+  loadBookmarks({ silent: true });
+}
+
+function itemLabel(bm, index) {
+  if (bm.isSeparator) return t('sepAtPosition', sepTypeLabel(bm.separatorType), index + 1);
+  const name = bm.originalTitle || bm.title || (bm.isFolder ? t('folderUnnamed') : t('bookmarkUnnamed'));
+  const host = bm.isMissingName && bm.url ? hostOf(bm.url) : '';
+  return host ? `${name} (${host})` : name;
+}
+
+// Row with the insert buttons behind `prevItem` (null = first place).
+function makeAddRow(barId, prevItem, position, alwaysVisible = false) {
   const addRow = document.createElement('li');
   addRow.className = 'add-sep-area' + (alwaysVisible ? ' always-visible' : '');
 
@@ -345,31 +436,40 @@ function makeAddRow(barId, position, alwaysVisible = false) {
     { type: 'wide', cls: 'btn-sep-gap', label: t('addWide'), top: 'addWideTopTitle', after: 'addWideAfterTitle' }
   ];
 
+  const prevName = prevItem && (prevItem.isSeparator ? sepTypeLabel(prevItem.separatorType) : itemLabel(prevItem, position - 1));
   for (const def of defs) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `btn ${def.cls}`;
     btn.textContent = def.label;
-    btn.title = position === 0 ? t(def.top) : t(def.after, position);
+    btn.title = prevItem ? t(def.after, prevName, position) : t(def.top);
+    btn.setAttribute('aria-label', btn.title);
     btn.dataset.action = 'addSeparator';
     btn.dataset.barId = barId;
-    btn.dataset.index = String(position);
+    btn.dataset.afterId = prevItem ? prevItem.id : '';
     btn.dataset.sepType = def.type;
+    btn.dataset.focusKey = addFocusKey(barId, prevItem, def.type);
     controls.appendChild(btn);
   }
+  makeToolbar(controls, t('insertToolbar'));
 
   addRow.appendChild(controls);
   return addRow;
 }
 
-function makeDragHandle(itemLabel, canDrag) {
+function addFocusKey(barId, prevItem, sepType = 'bar') {
+  return `add:${barId}:${prevItem ? prevItem.id : 'top'}:${sepType}`;
+}
+
+function makeDragHandle(bm, index, canDrag) {
   const handle = document.createElement('button');
   handle.type = 'button';
   handle.className = 'drag-handle';
   handle.textContent = '⋮⋮';
   handle.disabled = !canDrag;
   handle.setAttribute('aria-pressed', 'false');
-  handle.setAttribute('aria-label', t('dragAria', itemLabel));
+  handle.dataset.focusKey = `move:${bm.id}`;
+  handle.setAttribute('aria-label', t('dragAria', itemLabel(bm, index)));
   handle.title = canDrag ? t('dragTitle') : t('dragDisabledTitle');
   return handle;
 }
@@ -382,7 +482,7 @@ function makeSeparatorRow(bm, barId, index, canDrag) {
   li.dataset.index = String(index);
 
   const typeLabel = sepTypeLabel(bm.separatorType);
-  li.appendChild(makeDragHandle(typeLabel, canDrag));
+  li.appendChild(makeDragHandle(bm, index, canDrag));
 
   const preview = document.createElement('span');
   preview.className = 'sep-preview';
@@ -414,6 +514,8 @@ function makeSeparatorRow(bm, barId, index, canDrag) {
   removeBtn.type = 'button';
   removeBtn.className = 'btn btn-remove';
   removeBtn.textContent = t('removeBtn');
+  removeBtn.setAttribute('aria-label', t('removeAria', itemLabel(bm, index)));
+  removeBtn.dataset.focusKey = `remove:${bm.id}`;
   removeBtn.dataset.action = 'removeSeparator';
   removeBtn.dataset.id = bm.id;
   actionsEl.appendChild(removeBtn);
@@ -429,12 +531,8 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
   li.dataset.barId = barId;
   li.dataset.index = String(index);
 
-  const displayName = bm.isFolder
-    ? (bm.originalTitle || bm.title || t('folderUnnamed'))
-    : (bm.originalTitle || t('bookmarkUnnamed'));
-  const itemHost = bm.url ? hostOf(bm.url) : '';
-  const handleLabel = (bm.isMissingName && itemHost) ? `${displayName} (${itemHost})` : displayName;
-  li.appendChild(makeDragHandle(handleLabel, canDrag));
+  const displayName = bm.originalTitle || bm.title || (bm.isFolder ? t('folderUnnamed') : t('bookmarkUnnamed'));
+  li.appendChild(makeDragHandle(bm, index, canDrag));
 
   const frame = document.createElement('span');
   frame.className = 'favicon-frame';
@@ -500,6 +598,8 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
     editBtn.type = 'button';
     editBtn.className = 'btn btn-neutral';
     editBtn.textContent = t('setNameBtn');
+    editBtn.setAttribute('aria-label', `${t('setNameBtn')}: ${itemLabel(bm, index)}`);
+    editBtn.dataset.focusKey = `edit:${bm.id}`;
     editBtn.dataset.action = 'openNameEditor';
     editBtn.dataset.id = bm.id;
     editBtn.dataset.initial = '';
@@ -514,6 +614,7 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
     renameBtn.className = 'btn-icon-edit';
     renameBtn.title = t('editNameTitle');
     renameBtn.setAttribute('aria-label', t('editNameAria', displayName));
+    renameBtn.dataset.focusKey = `edit:${bm.id}`;
     renameBtn.dataset.action = 'openNameEditor';
     renameBtn.dataset.id = bm.id;
     renameBtn.dataset.initial = bm.isHidden ? (bm.originalTitle || '') : (bm.title || '');
@@ -524,6 +625,7 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
 
     const toggleLabelEl = document.createElement('span');
     toggleLabelEl.className = 'toggle-label';
+    toggleLabelEl.setAttribute('aria-hidden', 'true');
     toggleLabelEl.textContent = bm.isHidden ? t('toggleOff') : t('toggleOn');
 
     const label = document.createElement('label');
@@ -535,7 +637,9 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
     checkbox.checked = !bm.isHidden;
     checkbox.dataset.action = 'toggleText';
     checkbox.dataset.id = bm.id;
-    checkbox.setAttribute('aria-label', bm.isHidden ? t('toggleAriaShow', displayName) : t('toggleAriaHide', displayName));
+    checkbox.dataset.focusKey = `toggle:${bm.id}`;
+    checkbox.setAttribute('role', 'switch');
+    checkbox.setAttribute('aria-label', t('toggleAria', displayName));
 
     const slider = document.createElement('span');
     slider.className = 'toggle-slider';
@@ -553,7 +657,7 @@ function prefersReducedMotion() {
 
 function jumpToRow(itemId) {
   if (busy) return;
-  const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(itemId) : itemId;
+  const safeId = CSS.escape(itemId);
   let row = document.querySelector(`.bookmark-item[data-item-id="${safeId}"]`);
   if (!row && isFiltered()) {
     searchQuery = '';
@@ -570,8 +674,13 @@ function jumpToRow(itemId) {
   row.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
   document.querySelectorAll('.bookmark-item.is-highlight').forEach((el) => el.classList.remove('is-highlight'));
   row.classList.add('is-highlight');
+  row.querySelector('button:not(:disabled), input').focus({ preventScroll: true });
   clearTimeout(highlightTimer);
   highlightTimer = setTimeout(() => row.classList.remove('is-highlight'), 1300);
+}
+
+function barLabel(bar) {
+  return bar.syncing === true ? t('badgeAccount') : (bar.syncing === false ? t('badgeLocal') : bar.title);
 }
 
 function renderPreview() {
@@ -598,7 +707,7 @@ function renderPreview() {
     if (showLabels) {
       const label = document.createElement('div');
       label.className = 'preview-bar-label';
-      label.textContent = bar.syncing === true ? t('badgeAccount') : (bar.syncing === false ? t('badgeLocal') : bar.title);
+      label.textContent = barLabel(bar);
       wrap.appendChild(label);
     }
 
@@ -610,26 +719,27 @@ function renderPreview() {
       empty.textContent = t('previewEmpty');
       strip.appendChild(empty);
     } else {
-      for (const bm of bar.items) {
+      bar.items.forEach((bm, index) => {
         if (bm.isSeparator) {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'preview-sep-btn';
           btn.title = sepTypeLabel(bm.separatorType);
-          btn.setAttribute('aria-label', sepTypeLabel(bm.separatorType));
+          btn.setAttribute('aria-label', itemLabel(bm, index));
+          btn.dataset.focusKey = `preview:${bm.id}`;
           const shape = document.createElement('span');
           shape.className = sepPreviewClass(bm.separatorType, true);
           btn.appendChild(shape);
           btn.addEventListener('click', () => jumpToRow(bm.id));
           strip.appendChild(btn);
-          continue;
+          return;
         }
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'preview-chip';
-        const chipLabel = bm.originalTitle || bm.title || (bm.isFolder ? t('folderUnnamed') : t('bookmarkUnnamed'));
-        chip.title = chipLabel;
-        chip.setAttribute('aria-label', chipLabel);
+        chip.title = itemLabel(bm, index);
+        chip.setAttribute('aria-label', chip.title);
+        chip.dataset.focusKey = `preview:${bm.id}`;
         if (bm.url) {
           const img = document.createElement('img');
           img.alt = '';
@@ -651,7 +761,8 @@ function renderPreview() {
         }
         chip.addEventListener('click', () => jumpToRow(bm.id));
         strip.appendChild(chip);
-      }
+      });
+      makeToolbar(strip, showLabels ? `${t('previewTitle')}: ${barLabel(bar)}` : t('previewTitle'));
     }
     wrap.appendChild(strip);
     card.appendChild(wrap);
@@ -660,7 +771,42 @@ function renderPreview() {
   container.replaceChildren(card);
 }
 
+function makeBanner(text, btnClass, btnLabel, action) {
+  const banner = document.createElement('div');
+  banner.className = 'repair-banner';
+  const textEl = document.createElement('span');
+  textEl.textContent = text;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `btn ${btnClass}`;
+  btn.textContent = btnLabel;
+  btn.dataset.action = action;
+  btn.dataset.focusKey = `banner:${action}`;
+  banner.append(textEl, btn);
+  return banner;
+}
+
+function outsideText() {
+  const names = outsideItems.slice(0, MAX_BANNER_NAMES)
+    .map(({ name, folder }) => (folder ? t('itemInFolder', name, folder) : name));
+  const more = outsideItems.length - names.length;
+  return t('outsideBanner', names.join(', ') + (more > 0 ? ` ${t('moreItems', more)}` : ''));
+}
+
+function orphanLabels() {
+  return orphans.map(({ names, url }) => {
+    const host = url ? hostOf(url) : '';
+    return (names.join(', ') || t('orphanNoName')) + (host ? ` (${host})` : '');
+  });
+}
+
 function renderBars() {
+  const focusKey = focusKeyOf(document.activeElement);
+  drawBars();
+  if (document.activeElement === document.body) focusByKey(focusKey);
+}
+
+function drawBars() {
   renderPreview();
   const container = document.getElementById('bars-container');
   if (!barGroups.length) {
@@ -680,31 +826,13 @@ function renderBars() {
     0
   );
   if (outdatedCount > 0) {
-    const banner = document.createElement('div');
-    banner.className = 'repair-banner';
-    const text = document.createElement('span');
-    text.textContent = t('outdatedBanner', outdatedCount);
-    const repairBtn = document.createElement('button');
-    repairBtn.type = 'button';
-    repairBtn.className = 'btn btn-repair';
-    repairBtn.textContent = t('repairAllBtn');
-    repairBtn.dataset.action = 'repairSeparators';
-    banner.append(text, repairBtn);
-    topNodes.push(banner);
+    topNodes.push(makeBanner(t('outdatedBanner', outdatedCount), 'btn-repair', t('repairAllBtn'), 'repairSeparators'));
   }
-
-  if (storageInfo && storageInfo.orphanCount > 0) {
-    const orphanBanner = document.createElement('div');
-    orphanBanner.className = 'repair-banner';
-    const text = document.createElement('span');
-    text.textContent = t('orphanBanner', storageInfo.orphanCount);
-    const cleanBtn = document.createElement('button');
-    cleanBtn.type = 'button';
-    cleanBtn.className = 'btn btn-neutral';
-    cleanBtn.textContent = t('cleanupBtn');
-    cleanBtn.dataset.action = 'cleanupOrphans';
-    orphanBanner.append(text, cleanBtn);
-    topNodes.push(orphanBanner);
+  if (outsideItems.length > 0) {
+    topNodes.push(makeBanner(outsideText(), 'btn-neutral', t('outsideShowBtn'), 'showOutside'));
+  }
+  if (orphans.length > 0) {
+    topNodes.push(makeBanner(t('orphanBanner', orphans.length), 'btn-neutral', t('cleanupBtn'), 'cleanupOrphans'));
   }
 
   const cards = barGroups.map((bar) => {
@@ -721,20 +849,20 @@ function renderBars() {
         const ul = document.createElement('ul');
         ul.className = 'bookmark-list';
         ul.dataset.barId = bar.id;
-        ul.appendChild(makeAddRow(bar.id, 0, true));
+        ul.appendChild(makeAddRow(bar.id, null, 0, true));
         bodyNodes.push(ul);
       }
     } else {
       const ul = document.createElement('ul');
       ul.className = 'bookmark-list';
       ul.dataset.barId = bar.id;
-      if (!filtered) ul.appendChild(makeAddRow(bar.id, 0));
+      if (!filtered) ul.appendChild(makeAddRow(bar.id, null, 0));
       visibleItems.forEach((bm) => {
         const realIndex = bar.items.indexOf(bm);
         ul.appendChild(bm.isSeparator
           ? makeSeparatorRow(bm, bar.id, realIndex, canDrag)
           : makeBookmarkRow(bm, bar.id, realIndex, canDrag));
-        if (!filtered) ul.appendChild(makeAddRow(bar.id, realIndex + 1));
+        if (!filtered) ul.appendChild(makeAddRow(bar.id, bm, realIndex + 1));
       });
       bodyNodes.push(ul);
     }
@@ -757,6 +885,9 @@ function setControlsDisabled(disabled, preserveEl = null) {
 async function runAction(fn, opts = {}) {
   if (busy) return false;
   busy = true;
+  // Disabled controls lose the focus, so remember its place first.
+  const focusKey = opts.focusKey || focusKeyOf(document.activeElement);
+  lastFocusKey = focusKey;
   setControlsDisabled(true, opts.preserveEl || null);
   let ok = false;
   try {
@@ -769,19 +900,17 @@ async function runAction(fn, opts = {}) {
     await loadBookmarks({ silent: true });
     document.querySelectorAll('.toolbar-card button, .toolbar-card input, .toolbar-card select, #refresh-btn')
       .forEach((el) => { el.disabled = false; });
+    if (document.activeElement === document.body) focusByKey(focusKey);
   }
   return ok;
 }
 
 // ---------- Inline name editor ----------
 
-function cancelInlineNameEditor(restoreFocusId = null) {
+function cancelInlineNameEditor(id) {
   renderBars();
-  if (restoreFocusId) {
-    const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(restoreFocusId) : restoreFocusId;
-    const btn = document.querySelector(`.bookmark-item[data-item-id="${safeId}"] button[data-action="openNameEditor"]`);
-    if (btn) btn.focus({ preventScroll: true });
-  }
+  focusByKey(`edit:${id}`);
+  flushLiveReload();
 }
 
 function openInlineNameEditor(actionsEl, { id, host, initial, wasHidden, url }) {
@@ -839,6 +968,7 @@ function openInlineNameEditor(actionsEl, { id, host, initial, wasHidden, url }) 
     wrap.appendChild(chip);
   }
 
+  actionsEl.closest('.bookmark-item').classList.add('is-editing');
   actionsEl.replaceChildren(wrap);
   input.focus();
   input.select();
@@ -892,19 +1022,22 @@ function finishDrag(commit) {
   } catch (_) {}
 
   if (commit && d.dropSlot !== d.oldIndex && d.dropSlot !== d.oldIndex + 1) {
-    const undoSlot = d.dropSlot > d.oldIndex ? d.oldIndex : d.oldIndex + 1;
+    const idBefore = (slot) => (slot === 0 ? null : d.items[slot - 1].dataset.itemId);
+    const afterId = idBefore(d.dropSlot);
+    const undoAfterId = idBefore(d.oldIndex);
     runAction(async () => {
-      await sendMsg({ action: 'moveBookmark', bookmarkId: d.itemId, targetIndex: d.dropSlot });
+      await sendMsg({ action: 'moveBookmark', bookmarkId: d.itemId, afterId });
       const shownPos = d.dropSlot > d.oldIndex ? d.dropSlot : d.dropSlot + 1;
       showStatus(t('movedToPos', shownPos), {
         undo: () => runAction(async () => {
-          await sendMsg({ action: 'moveBookmark', bookmarkId: d.itemId, targetIndex: undoSlot });
+          await sendMsg({ action: 'moveBookmark', bookmarkId: d.itemId, afterId: undoAfterId });
           showStatus(t('statusUndone'));
         })
       });
     });
-  } else if (!commit) {
-    announce(t('dragCancelled'));
+  } else {
+    if (!commit) announce(t('dragCancelled'));
+    flushLiveReload();
   }
 }
 
@@ -1037,6 +1170,7 @@ function onHandleKeyDown(e) {
     e.preventDefault();
     clearKbGrab(true);
     announce(e.key === 'Escape' ? t('dragCancelled') : t('dragDropped'));
+    flushLiveReload();
     return;
   }
 
@@ -1048,17 +1182,18 @@ function onHandleKeyDown(e) {
   const oldIndex = parseInt(item.dataset.index, 10);
   const targetSlot = e.key === 'ArrowUp' ? oldIndex - 1 : oldIndex + 2;
   if (targetSlot < 0 || targetSlot > bar.items.length) return;
+  const afterId = targetSlot === 0 ? null : bar.items[targetSlot - 1].id;
 
   const movedId = item.dataset.itemId;
   clearKbGrab(false);
+  hideStatus(); // undo must not reach past this move
   runAction(async () => {
-    await sendMsg({ action: 'moveBookmark', bookmarkId: movedId, targetIndex: targetSlot });
+    await sendMsg({ action: 'moveBookmark', bookmarkId: movedId, afterId });
     const newPos = e.key === 'ArrowUp' ? oldIndex : oldIndex + 2;
     announce(t('movedToPos', newPos));
   }, { preserveEl: handle }).then((ok) => {
     if (!ok) return;
-    const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(movedId) : movedId;
-    const newItem = document.querySelector(`.bookmark-item[data-item-id="${safeId}"]`);
+    const newItem = document.querySelector(`.bookmark-item[data-item-id="${CSS.escape(movedId)}"]`);
     const newHandle = newItem && newItem.querySelector('.drag-handle');
     if (newHandle && !newHandle.disabled) {
       newItem.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -1093,6 +1228,13 @@ async function handleExport() {
   }
 }
 
+function rejectReason(reason) {
+  if (reason === 'folderNotFound') return t('rejectFolderNotFound');
+  if (reason === 'tooLarge') return t('rejectTooLarge');
+  if (reason === 'quota') return t('rejectQuota');
+  return t('rejectInvalid');
+}
+
 async function handleImportFile(file) {
   if (!file) return;
   if (file.size > 1024 * 1024) {
@@ -1102,13 +1244,24 @@ async function handleImportFile(file) {
   try {
     const text = await file.text();
     const payload = JSON.parse(text);
-    runAction(async () => {
+    let rejected = [];
+    await runAction(async () => {
       const res = await sendMsg({ action: 'importBackup', payload });
       const parts = [t('statusImported', res.imported)];
       if (res.skipped > 0) parts.push(t('statusSkipped', res.skipped));
-      if (res.invalid > 0) parts.push(t('statusInvalid', res.invalid));
+      if (res.rejected.length > 0) parts.push(t('statusRejected', res.rejected.length));
       showStatus(t('statusBackupSummary', parts.join(', ')));
+      rejected = res.rejected;
     });
+    if (rejected.length > 0) {
+      await openDialog({
+        title: t('importRejectedTitle'),
+        message: t('importRejectedMsg'),
+        okLabel: t('dialogClose'),
+        list: rejected.map(({ name, reason }) => t('rejectedEntry', name || t('orphanNoName'), rejectReason(reason))),
+        infoOnly: true
+      });
+    }
   } catch (err) {
     showStatus(t('statusErrorPrefix', t('statusBackupReadError', err.message)), true);
   }
@@ -1119,7 +1272,7 @@ async function handleImportFile(file) {
 function findItemMeta(id) {
   for (const bar of barGroups) {
     const idx = bar.items.findIndex((it) => it.id === id);
-    if (idx >= 0) return { barId: bar.id, index: idx, item: bar.items[idx] };
+    if (idx >= 0) return { barId: bar.id, item: bar.items[idx], prevItem: bar.items[idx - 1] || null };
   }
   return null;
 }
@@ -1140,35 +1293,33 @@ function handleClick(e) {
     let actionsEl = btn.closest('.actions');
     if (document.querySelector('.inline-name-form')) {
       renderBars();
-      const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(itemId) : itemId;
-      actionsEl = document.querySelector(`.bookmark-item[data-item-id="${safeId}"] .actions`);
+      actionsEl = document.querySelector(`.bookmark-item[data-item-id="${CSS.escape(itemId)}"] .actions`);
     }
     if (actionsEl) {
       openInlineNameEditor(actionsEl, props);
     }
   } else if (action === 'cancelNameEditor') {
-    cancelInlineNameEditor(btn.dataset.id || null);
+    cancelInlineNameEditor(btn.dataset.id);
   } else if (action === 'removeSeparator') {
     const meta = findItemMeta(btn.dataset.id);
+    const prevItem = meta && meta.prevItem;
     runAction(async () => {
       await sendMsg({ action: 'removeSeparator', bookmarkId: btn.dataset.id });
       const undo = meta ? () => runAction(async () => {
         await sendMsg({
           action: 'addSeparator',
           barId: meta.barId,
-          afterIndex: meta.index,
+          afterId: prevItem ? prevItem.id : null,
           separatorType: meta.item.separatorType
         });
         showStatus(t('statusUndone'));
       }) : null;
       showStatus(t('statusSeparatorRemoved'), { undo });
-    });
+    }, { focusKey: meta ? addFocusKey(meta.barId, prevItem) : null });
   } else if (action === 'addSeparator') {
     runAction(async () => {
-      const afterIndex = parseInt(btn.dataset.index, 10);
-      const sepType = btn.dataset.sepType;
-      const barId = btn.dataset.barId;
-      await sendMsg({ action: 'addSeparator', barId, afterIndex, separatorType: sepType });
+      const { sepType, barId, afterId } = btn.dataset;
+      await sendMsg({ action: 'addSeparator', barId, afterId: afterId || null, separatorType: sepType });
       showStatus(t(sepStatusKey(sepType)));
     });
   } else if (action === 'repairSeparators') {
@@ -1177,13 +1328,29 @@ function handleClick(e) {
       const count = (res && res.repaired) || 0;
       showStatus(count === 1 ? t('statusRepairedOne') : t('statusRepairedMany', count));
     });
-  } else if (action === 'cleanupOrphans') {
+  } else if (action === 'showOutside') {
+    const bookmarkIds = outsideItems.map((item) => item.id);
     runAction(async () => {
-      const res = await sendMsg({ action: 'cleanupOrphans' });
-      const count = (res && res.removed) || 0;
-      showStatus(count === 1 ? t('statusCleanedOne') : t('statusCleanedMany', count));
+      const res = await sendMsg({ action: 'showManyText', bookmarkIds });
+      showStatus(restoredText(res), res.failed > 0 && res.restored === 0);
     });
+  } else if (action === 'cleanupOrphans') {
+    cleanUp();
   }
+}
+
+function restoredText(res) {
+  return t('statusShowAllDone', res.restored) + (res.failed ? t('statusFailedSuffix', res.failed) : '');
+}
+
+async function cleanUp() {
+  const keys = orphans.map((orphan) => orphan.key);
+  const ok = await askConfirm(t('confirmCleanupTitle'), t('confirmCleanupMsg'), t('confirmCleanupOk'), orphanLabels());
+  if (!ok) return;
+  runAction(async () => {
+    const { removed } = await sendMsg({ action: 'cleanupOrphans', keys });
+    showStatus(removed === 1 ? t('statusCleanedOne') : t('statusCleanedMany', removed));
+  });
 }
 
 function handleSubmit(e) {
@@ -1205,7 +1372,7 @@ function handleSubmit(e) {
       showStatus(t('statusUndone'));
     }) : null;
     showStatus(t('statusNameSaved'), { undo });
-  });
+  }, { focusKey: `edit:${bookmarkId}` });
 }
 
 function handleChange(e) {
@@ -1234,8 +1401,75 @@ function handleChange(e) {
   });
 }
 
+// ---------- Keyboard shortcuts, notice, side panel layout ----------
+
+// Chrome decides which suggested keys it really assigns, and users can change them. So show what is set right now.
+function updateShortcutHint() {
+  if (!chrome.commands || !chrome.commands.getAll) return;
+  chrome.commands.getAll((commands) => {
+    const labels = {
+      'add-separator-bar': t('shortcutBar'),
+      'add-separator-gap': t('shortcutGap'),
+      'open-side-panel': t('shortcutPanel')
+    };
+    document.getElementById('shortcuts-hint').textContent = (commands || [])
+      .filter((command) => labels[command.name])
+      .map((command) => (command.shortcut
+        ? t('shortcutAssigned', command.shortcut, labels[command.name])
+        : t('shortcutUnassigned', labels[command.name])))
+      .join(', ');
+  });
+}
+
+function initNotice() {
+  const notice = document.getElementById('notice');
+  chrome.storage.local.get(NOTICE_KEY, (data) => {
+    notice.hidden = !chrome.runtime.lastError && data[NOTICE_KEY] === true;
+  });
+  document.getElementById('notice-close').addEventListener('click', () => {
+    notice.hidden = true;
+    chrome.storage.local.set({ [NOTICE_KEY]: true }, () => { void chrome.runtime.lastError; });
+    document.getElementById('search-input').focus({ preventScroll: true });
+  });
+}
+
+// In the narrow side panel the tools are folded away, so the bookmarks start further up.
+function initTools() {
+  const tools = document.getElementById('tools');
+  const narrow = window.matchMedia(NARROW_QUERY);
+  const apply = () => { tools.open = !narrow.matches; };
+  narrow.addEventListener('change', apply);
+  apply();
+}
+
+function onUndoKey(e) {
+  if (e.key.toLowerCase() !== 'z' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !pendingUndo) return;
+  if (e.target.closest('input:not([type="checkbox"]), dialog')) return;
+  e.preventDefault();
+  runUndo();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   applyI18n();
+  initNotice();
+  initTools();
+  updateShortcutHint();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) updateShortcutHint(); });
+  document.addEventListener('focusin', onToolbarFocusIn);
+  document.addEventListener('pointermove', () => { document.documentElement.classList.add('uses-mouse'); });
+  document.addEventListener('keydown', () => { document.documentElement.classList.remove('uses-mouse'); }, true);
+  document.addEventListener('keydown', onToolbarKeyDown);
+  document.addEventListener('keydown', onUndoKey);
+  document.getElementById('shortcuts-change-btn').addEventListener('click', () => {
+    chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }, () => { void chrome.runtime.lastError; });
+  });
+  const toast = document.getElementById('status-msg');
+  const holdToast = () => { if (pendingUndo) clearTimeout(statusTimer); };
+  const releaseToast = () => { if (pendingUndo) startStatusTimer(5000); };
+  toast.addEventListener('mouseenter', holdToast);
+  toast.addEventListener('focusin', holdToast);
+  toast.addEventListener('mouseleave', releaseToast);
+  toast.addEventListener('focusout', releaseToast);
   const versionEl = document.getElementById('version');
   if (versionEl) versionEl.textContent = 'v' + chrome.runtime.getManifest().version;
 
@@ -1246,7 +1480,10 @@ document.addEventListener('DOMContentLoaded', () => {
   container.addEventListener('pointerdown', onHandlePointerDown);
   container.addEventListener('keydown', onHandleKeyDown);
   container.addEventListener('focusout', (e) => {
-    if (kbGrab && e.target === kbGrab.handle) clearKbGrab(false);
+    if (kbGrab && e.target === kbGrab.handle) {
+      clearKbGrab(false);
+      flushLiveReload();
+    }
   });
 
   document.getElementById('search-input').addEventListener('input', (e) => {
@@ -1288,8 +1525,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!ok) return;
     runAction(async () => {
       const res = await sendMsg({ action: 'showAllText' });
-      const msg = t('statusShowAllDone', res.restored) + (res.failed ? t('statusFailedSuffix', res.failed) : '');
-      showStatus(msg, res.failed > 0 && res.restored === 0);
+      const ids = res.restoredIds;
+      showStatus(restoredText(res), {
+        isError: res.failed > 0 && res.restored === 0,
+        undo: ids.length > 0 ? () => runAction(async () => {
+          await sendMsg({ action: 'hideManyText', bookmarkIds: ids });
+          showStatus(t('statusUndone'));
+        }) : null
+      });
     });
   });
 
@@ -1324,7 +1567,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'sync' || area === 'local') {
-        if (area === 'local' && Object.keys(changes).every((k) => k.startsWith('bbm_sep_cached_'))) return;
+        if (area === 'local' && Object.keys(changes).every((k) => k.startsWith('bbm_sep_cached_') || k.startsWith('bbm_ui_'))) return;
         scheduleLiveReload();
       }
     });

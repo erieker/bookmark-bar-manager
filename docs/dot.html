@@ -10,7 +10,11 @@
   <script>
     window.addEventListener('load', () => {
       if (window.history.length > 1) {
+        // Clicked in an open tab: return to the page before.
         setTimeout(() => window.history.back(), 200);
+      } else {
+        // Opened in a new tab: close it once the browser has had time to store the icon.
+        setTimeout(() => window.close(), 700);
       }
     }, { once: true });
   </script>

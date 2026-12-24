@@ -1,5 +1,5 @@
 // Bookmark Bar Manager - Popup Script
-// Version: 1.2.0
+// Version: 1.2.1
 
 let statusTimer = null;
 let busy = false;
@@ -22,12 +22,22 @@ function applyI18n() {
   });
 }
 
-function showStatus(msg, isError) {
+// A message with undo stays until the popup closes, other messages disappear after a moment.
+function showStatus(msg, isError, undo) {
   const el = document.getElementById('status');
   el.textContent = msg;
   el.classList.toggle('error', !!isError);
   el.style.display = 'block';
   clearTimeout(statusTimer);
+  if (undo) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'status-undo';
+    btn.textContent = t('undoBtn');
+    btn.addEventListener('click', undo);
+    el.append(btn);
+    return;
+  }
   statusTimer = setTimeout(() => { el.style.display = 'none'; }, isError ? 3500 : 2500);
 }
 
@@ -70,16 +80,14 @@ async function initPopupState() {
 
     hiddenCount = bars.reduce(
       (sum, bar) => sum + bar.items.filter((item) => item.isHidden).length,
-      0
+      data.outside.length
     );
+    document.getElementById('uninstall-hint').hidden = hiddenCount === 0;
 
     const restoreBtn = document.getElementById('restore-all');
     restoreBtn.disabled = busy || hiddenCount === 0;
 
-    const hintEl = document.querySelector('.shortcut-hint');
-    if (hintEl) {
-      hintEl.style.display = (data && data.settings && data.settings.shortcutsEnabled === true) ? 'block' : 'none';
-    }
+    document.getElementById('shortcut-hint').hidden = !(data.settings && data.settings.shortcutsEnabled === true);
 
     if (bars.length > 1) {
       const picker = document.getElementById('bar-picker');
@@ -106,20 +114,8 @@ async function addAtEnd(type) {
   busy = true;
   setActionButtonsDisabled(true);
   try {
-    const data = await sendMsg({ action: 'getBookmarks' });
-    const bars = Array.isArray(data && data.bars) ? data.bars : [];
-    if (!bars.length) throw new Error(t('errBarNotFound'));
-    const select = document.getElementById('bar-select');
-    const selectedId = select && select.value ? select.value : null;
-    const targetBar = (selectedId && bars.find((b) => b.id === selectedId))
-      || bars.find((b) => b.items.length > 0)
-      || bars[0];
-    await sendMsg({
-      action: 'addSeparator',
-      barId: targetBar.id,
-      afterIndex: targetBar.items.length,
-      separatorType: type
-    });
+    const barId = document.getElementById('bar-select').value || null;
+    await sendMsg({ action: 'addSeparator', atEnd: true, barId, separatorType: type });
     const msgKey = type === 'bar' ? 'statusLineAdded'
       : (type === 'dot' ? 'statusDotAdded'
         : (type === 'wide' ? 'statusWideAdded' : 'statusGapAdded'));
@@ -132,21 +128,40 @@ async function addAtEnd(type) {
   }
 }
 
-async function restoreAll() {
+// Runs one action on the names and brings the popup up to date before the result is shown.
+async function runNameAction(action) {
   if (busy) return;
   busy = true;
   setActionButtonsDisabled(true);
   try {
-    const res = await sendMsg({ action: 'showAllText' });
-    const msg = t('statusShowAllDone', res.restored) + (res.failed ? t('statusFailedSuffix', res.failed) : '');
-    showStatus(msg, res.failed > 0 && res.restored === 0);
+    const showResult = await action();
     await initPopupState();
+    showResult();
   } catch (err) {
     showStatus(t('statusErrorPrefix', err.message), true);
   } finally {
     busy = false;
     setActionButtonsDisabled(false);
   }
+}
+
+async function restoreAll() {
+  await runNameAction(async () => {
+    const res = await sendMsg({ action: 'showAllText' });
+    const msg = t('statusShowAllDone', res.restored) + (res.failed ? t('statusFailedSuffix', res.failed) : '');
+    const undo = res.restoredIds.length > 0 ? () => hideAgain(res.restoredIds) : null;
+    return () => showStatus(msg, res.failed > 0 && res.restored === 0, undo);
+  });
+  // The button that had the focus is disabled now.
+  (document.querySelector('.status-undo') || document.getElementById('open-options')).focus();
+}
+
+async function hideAgain(bookmarkIds) {
+  await runNameAction(async () => {
+    await sendMsg({ action: 'hideManyText', bookmarkIds });
+    return () => showStatus(t('statusUndone'), false);
+  });
+  document.getElementById('restore-all').focus();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -191,5 +206,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('add-sep-gap').addEventListener('click', () => addAtEnd('gap'));
   document.getElementById('add-sep-wide').addEventListener('click', () => addAtEnd('wide'));
   document.getElementById('restore-all').addEventListener('click', restoreAll);
+  document.getElementById('shortcuts-change-btn').addEventListener('click', () => {
+    chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }, () => { void chrome.runtime.lastError; });
+  });
   initPopupState();
 });

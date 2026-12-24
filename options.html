@@ -69,8 +69,8 @@
       --neutral-btn-hover-light: #e5e9f2;
       --neutral-btn-hover-dark: #2f3545;
 
-      --toggle-off-light: #cfd5e2;
-      --toggle-off-dark: #3a4152;
+      --toggle-off-light: #7f8799;
+      --toggle-off-dark: #737c92;
       --toast-bg-light: #14171f;
       --toast-bg-dark: #2c3242;
       --shadow-light: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -16px rgba(15, 23, 42, 0.14);
@@ -273,6 +273,25 @@
       color: var(--warn-accent);
     }
 
+    .notice[hidden] { display: none; }
+
+    .notice-close {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: inherit;
+      width: 24px;
+      height: 24px;
+      margin: -2px -4px 0 auto;
+      border-radius: 6px;
+      display: inline-grid;
+      place-items: center;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .notice .notice-close svg { width: 14px; height: 14px; margin: 0; color: inherit; }
+    .notice-close:hover { background: var(--warn-border); }
+
     /* ---------- Toolbar Card ---------- */
 
     .toolbar-card {
@@ -292,6 +311,14 @@
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
+    }
+
+    .tools > summary { display: none; }
+
+    .tools-body {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
 
     .search-wrap {
@@ -376,6 +403,20 @@
       color: var(--text-faint);
     }
 
+    .link-btn {
+      appearance: none;
+      border: none;
+      background: none;
+      color: var(--accent);
+      font: inherit;
+      min-height: 24px;
+      padding: 0 4px;
+      border-radius: 4px;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+
     .storage-track {
       width: 64px;
       height: 5px;
@@ -422,6 +463,10 @@
     .btn:focus-visible,
     .filter-select:focus-visible,
     .inline-name-input:focus-visible,
+    .suggest-chip:focus-visible,
+    .notice-close:focus-visible,
+    .link-btn:focus-visible,
+    .tools > summary:focus-visible,
     .refresh-btn:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
@@ -448,6 +493,7 @@
     .btn-sep-bar,
     .btn-sep-gap {
       font-size: 11px;
+      min-height: 24px;
       padding: 2px 9px;
       border-radius: 999px;
       background: var(--accent-soft);
@@ -596,6 +642,8 @@
       color: var(--text-faint);
       font-size: 14px;
       line-height: 1;
+      min-width: 24px;
+      min-height: 28px;
       padding: 6px 4px;
       border-radius: 6px;
       cursor: grab;
@@ -603,11 +651,11 @@
       -webkit-user-select: none;
       user-select: none;
       flex-shrink: 0;
-      opacity: 0.45;
+      opacity: 0.8;
       transition: background 0.12s, opacity 0.12s, color 0.12s;
     }
 
-    .bookmark-item:hover .drag-handle { opacity: 0.85; }
+    .bookmark-item:hover .drag-handle { opacity: 1; }
 
     .drag-handle:is(:hover, :focus-visible) {
       background: var(--neutral-btn);
@@ -770,7 +818,10 @@
     .preview-chip {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 5px;
+      min-width: 24px;
+      min-height: 24px;
       padding: 4px 6px;
       border-radius: 6px;
       border: none;
@@ -796,12 +847,15 @@
       justify-content: center;
       border: none;
       background: transparent;
+      min-width: 24px;
+      min-height: 24px;
       padding: 4px 3px;
       border-radius: 5px;
       cursor: pointer;
       flex-shrink: 0;
     }
     .preview-sep-btn:hover { background: var(--neutral-btn); }
+    .preview-sep-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .preview-sep-line { width: 1.5px; height: 14px; border-radius: 1px; background: var(--text-faint); opacity: 0.75; }
     .preview-sep-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--text-faint); opacity: 0.85; }
     .preview-sep-gap { width: 14px; height: 14px; }
@@ -836,7 +890,7 @@
       display: inline-grid;
       place-items: center;
       cursor: pointer;
-      opacity: 0;
+      opacity: 0.8;
       transition: opacity 0.12s, background 0.12s, color 0.12s;
     }
 
@@ -848,10 +902,6 @@
       outline: none;
     }
     .btn-icon-edit:focus-visible { outline: 2px solid var(--accent); opacity: 1; }
-
-    @media (hover: none) {
-      .btn-icon-edit { opacity: 0.7; }
-    }
 
     .inline-editor-wrap {
       display: flex;
@@ -866,6 +916,7 @@
       background: var(--accent-soft);
       color: var(--accent);
       border-radius: 999px;
+      min-height: 24px;
       padding: 2px 8px;
       font-family: inherit;
       font-size: 11px;
@@ -940,18 +991,21 @@
       transition: opacity 0.14s ease, transform 0.14s ease;
     }
 
-    .add-sep-area:is(:hover, :focus-within),
+    /* Closes a focused row as soon as the mouse is used, otherwise it would close during the click and the click would miss */
+    .add-sep-area:is(:hover, :root:not(.uses-mouse) :has(:focus-visible)),
     .add-sep-area.always-visible {
       min-height: 30px;
       height: auto;
       padding: 3px 0;
     }
 
-    .add-sep-area:is(:hover, :focus-within)::before {
+    .add-sep-controls .btn { min-height: 24px; }
+
+    .add-sep-area:is(:hover, :root:not(.uses-mouse) :has(:focus-visible))::before {
       background: color-mix(in srgb, var(--accent) 40%, transparent);
     }
 
-    .add-sep-area:is(:hover, :focus-within) .add-sep-controls,
+    .add-sep-area:is(:hover, :root:not(.uses-mouse) :has(:focus-visible)) .add-sep-controls,
     .add-sep-area.always-visible .add-sep-controls {
       opacity: 1;
       transform: scale(1);
@@ -982,8 +1036,8 @@
     .toggle {
       position: relative;
       display: inline-block;
-      width: 38px;
-      height: 21px;
+      width: 42px;
+      height: 24px;
     }
 
     .toggle input {
@@ -1016,8 +1070,8 @@
     .toggle-slider::before {
       content: '';
       position: absolute;
-      width: 15px;
-      height: 15px;
+      width: 18px;
+      height: 18px;
       left: 3px;
       top: 3px;
       background: #fff;
@@ -1030,8 +1084,12 @@
       background: linear-gradient(135deg, #2563eb, #4f46e5);
     }
     input:checked + .toggle-slider::before {
-      transform: translateX(17px);
+      transform: translateX(18px);
     }
+
+    /* The name editor gets its own line, so nothing is cut off in the side panel */
+    .bookmark-item.is-editing { flex-wrap: wrap; }
+    .bookmark-item.is-editing .actions { flex: 1 1 100%; min-width: 0; justify-content: flex-end; }
 
     .inline-name-form {
       display: flex;
@@ -1130,6 +1188,7 @@
       background: rgba(255, 255, 255, 0.14);
       color: #fff;
       border-radius: 6px;
+      min-height: 24px;
       padding: 3px 9px;
       font-family: inherit;
       font-size: 12px;
@@ -1176,6 +1235,22 @@
       margin-bottom: 20px;
     }
 
+    .dialog-list {
+      max-height: 40vh;
+      margin: -8px 0 20px;
+      padding: 8px 12px 8px 26px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-alt);
+      font-size: 13px;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+    .dialog-list[hidden], .dialog-actions [hidden] { display: none; }
+
+    #bars-container { outline: none; }
+
     .dialog-actions {
       display: flex;
       justify-content: flex-end;
@@ -1212,6 +1287,22 @@
       .subtitle { font-size: 11.5px; }
       .notice { font-size: 11.5px; padding: 9px 11px; margin-bottom: 12px; }
       .toolbar-card { padding: 10px; gap: 8px; margin-bottom: 12px; }
+      .search-wrap { flex-basis: 150px; }
+      .filter-select { flex: 0 1 120px; min-width: 0; padding: 8px; }
+      .tools > summary {
+        display: list-item;
+        min-height: 24px;
+        padding: 3px 4px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-muted);
+        cursor: pointer;
+      }
+      .tools[open] > summary { margin-bottom: 8px; }
+      .preview-card { padding: 9px 10px 10px; margin-bottom: 12px; }
+      .preview-header { margin-bottom: 6px; }
+      .card-header { padding: 9px 12px; }
       .btn { padding: 5px 9px; font-size: 11.5px; }
       .storage-box { margin-left: 0; width: 100%; justify-content: flex-end; }
       .bookmark-item { flex-wrap: wrap; padding: 8px 10px; margin: 0 4px; gap: 8px; }
@@ -1219,7 +1310,7 @@
       .toggle-label { display: none; }
       .inline-editor-wrap { width: 100%; }
       .inline-name-form { flex-wrap: wrap; justify-content: flex-end; width: 100%; }
-      .inline-name-input { flex: 1 1 140px; width: auto; min-width: 0; }
+      .inline-name-input { flex: 1 1 100%; width: auto; min-width: 0; }
       .status-msg { left: 12px; right: 12px; bottom: 12px; max-width: none; justify-content: space-between; }
     }
 
@@ -1241,16 +1332,19 @@
           <p class="subtitle" data-i18n="optionsSubtitle">Hide names per bookmark or folder · icon-free separators · reorder &amp; sync</p>
         </div>
       </div>
-      <span class="version-pill" id="version">v1.2.0</span>
+      <span class="version-pill" id="version">v1.2.1</span>
     </header>
 
-    <div class="notice">
+    <div class="notice" id="notice" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="10"></circle>
         <path d="M12 16v-4"></path>
         <path d="M12 8h.01"></path>
       </svg>
       <span><strong data-i18n="noticeHtmlPrefix">Good to know:</strong> <span data-i18n="noticeBody">Original bookmark names are saved in Chrome Sync (folder names locally on this device). Before uninstalling, click "Show all" or export a backup.</span></span>
+      <button type="button" class="notice-close" id="notice-close" data-i18n-title="noticeClose" data-i18n-aria-label="noticeClose" title="Dismiss notice" aria-label="Dismiss notice">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
     </div>
 
     <div class="toolbar-card">
@@ -1271,51 +1365,56 @@
           <option value="separator" data-i18n="filterSeparator">Separators</option>
         </select>
       </div>
-      <div class="toolbar-row">
-        <button type="button" class="btn btn-neutral" id="hide-all-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
-          <span data-i18n="hideAllBtn">Hide all</span>
-        </button>
-        <button type="button" class="btn btn-neutral" id="show-all-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-          <span data-i18n="showAllBtn">Show all</span>
-        </button>
-        <button type="button" class="btn btn-neutral" id="export-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-          <span data-i18n="exportBtn">Backup</span>
-        </button>
-        <button type="button" class="btn btn-neutral" id="import-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
-          <span data-i18n="importBtn">Import</span>
-        </button>
-        <input type="file" id="import-file" class="hidden-input" accept="application/json,.json">
-        <div class="storage-box" data-i18n-title="storageTitle" title="Chrome Sync storage used">
-          <div class="storage-track" aria-hidden="true"><div class="storage-fill" id="storage-fill"></div></div>
-          <span id="storage-meta"></span>
+      <details class="tools" id="tools" open>
+        <summary data-i18n="toolsSummary">Tools and backup</summary>
+        <div class="tools-body">
+          <div class="toolbar-row">
+            <button type="button" class="btn btn-neutral" id="hide-all-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+              <span data-i18n="hideAllBtn">Hide all</span>
+            </button>
+            <button type="button" class="btn btn-neutral" id="show-all-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span data-i18n="showAllBtn">Show all</span>
+            </button>
+            <button type="button" class="btn btn-neutral" id="export-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              <span data-i18n="exportBtn">Backup</span>
+            </button>
+            <button type="button" class="btn btn-neutral" id="import-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+              <span data-i18n="importBtn">Import</span>
+            </button>
+            <input type="file" id="import-file" class="hidden-input" accept="application/json,.json">
+            <div class="storage-box" data-i18n-title="storageTitle" title="Chrome Sync storage used">
+              <div class="storage-track" aria-hidden="true"><div class="storage-fill" id="storage-fill"></div></div>
+              <span id="storage-meta"></span>
+            </div>
+          </div>
+          <div class="toolbar-pref-row">
+            <div class="pref-toggle">
+              <label class="toggle">
+                <input type="checkbox" role="switch" id="shortcuts-toggle">
+                <span class="toggle-slider"></span>
+              </label>
+              <label for="shortcuts-toggle" class="pref-toggle-text" data-i18n="shortcutsToggleLabel">Keyboard shortcuts</label>
+            </div>
+            <span class="pref-hint"><span id="shortcuts-hint"></span> <button type="button" class="link-btn" id="shortcuts-change-btn" data-i18n="shortcutsChangeBtn">Change shortcuts</button></span>
+          </div>
         </div>
-      </div>
-      <div class="toolbar-pref-row">
-        <div class="pref-toggle">
-          <label class="toggle" data-i18n-title="shortcutsToggleHint" title="Alt+Shift+B (line), Alt+Shift+G (space), Alt+Shift+M (side panel)">
-            <input type="checkbox" id="shortcuts-toggle">
-            <span class="toggle-slider"></span>
-          </label>
-          <label for="shortcuts-toggle" class="pref-toggle-text" data-i18n="shortcutsToggleLabel">Keyboard shortcuts</label>
-        </div>
-        <span class="pref-hint" data-i18n="shortcutsToggleHint">Alt+Shift+B (line), Alt+Shift+G (space), Alt+Shift+M (side panel)</span>
-      </div>
+      </details>
     </div>
 
     <div id="preview-container"></div>
 
-    <div id="bars-container">
+    <div id="bars-container" tabindex="-1">
       <div class="card">
         <div class="card-header" data-i18n="defaultBarTitle">Bookmarks bar</div>
         <div class="loading" data-i18n="loadingBookmarks">Loading bookmarks…</div>
       </div>
     </div>
 
-    <div class="card">
+    <div class="card refresh-card">
       <button type="button" class="refresh-btn" id="refresh-btn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
         <span data-i18n="refreshBtn">Refresh</span>
@@ -1325,11 +1424,12 @@
     <footer>Bookmark Bar Manager</footer>
   </div>
 
-  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
     <h2 id="confirm-title" data-i18n="dialogConfirmTitle">Confirm action</h2>
     <p id="confirm-message"></p>
+    <ul id="confirm-list" class="dialog-list" tabindex="0" aria-labelledby="confirm-title" hidden></ul>
     <form method="dialog" class="dialog-actions">
-      <button value="cancel" class="btn btn-neutral" data-i18n="dialogCancel" autofocus>Cancel</button>
+      <button value="cancel" id="confirm-cancel-btn" class="btn btn-neutral" data-i18n="dialogCancel" autofocus>Cancel</button>
       <button value="confirm" id="confirm-ok-btn" class="btn btn-primary" data-i18n="dialogConfirm">Confirm</button>
     </form>
   </dialog>
