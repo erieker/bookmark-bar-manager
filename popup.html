@@ -252,22 +252,56 @@
       background: var(--danger-soft);
     }
 
+    .status-undo {
+      margin-left: 8px;
+      min-height: 24px;
+      padding: 2px 8px;
+      border: 1px solid currentColor;
+      border-radius: 6px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .uninstall-hint {
+      padding: 2px 10px 8px 49px;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: var(--muted);
+    }
+
     .shortcut-hint {
-      display: none;
-      padding: 6px 14px 10px;
-      font-size: 10.5px;
-      color: var(--faint);
+      padding: 4px 14px 6px;
       text-align: center;
-      line-height: 1.35;
       border-top: 1px solid var(--border);
     }
+
+    .shortcut-hint button {
+      min-height: 24px;
+      border: none;
+      background: none;
+      color: var(--accent);
+      font: inherit;
+      font-size: 11.5px;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+
+    :is(.status-undo, .shortcut-hint button):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
   <div class="header">
     <img src="icons/icon48.png" alt="" class="header-icon">
     <div class="header-title">Bookmark Bar Manager</div>
-    <span class="version-pill" id="version">v1.2.0</span>
+    <span class="version-pill" id="version">v1.2.1</span>
   </div>
 
   <div id="status" class="status" role="status"></div>
@@ -322,9 +356,12 @@
       </span>
       <span data-i18n="popupRestoreAll">Show all names</span>
     </button>
+    <p class="uninstall-hint" id="uninstall-hint" data-i18n="popupUninstallHint" hidden>Before uninstalling, show all names or export a backup in Settings. Otherwise the names are lost.</p>
   </div>
 
-  <div class="shortcut-hint" data-i18n="popupShortcutsHint">Shortcuts configurable under chrome://extensions/shortcuts</div>
+  <div class="shortcut-hint" id="shortcut-hint" hidden>
+    <button type="button" id="shortcuts-change-btn" data-i18n="shortcutsChangeBtn">Change shortcuts</button>
+  </div>
 
   <script src="popup.js"></script>
 </body>

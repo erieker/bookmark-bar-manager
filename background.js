@@ -1,5 +1,5 @@
 // Bookmark Bar Manager - Background Service Worker
-// Version: 1.2.0
+// Version: 1.2.1
 //
 // Storage (chrome.storage.sync):
 //   bbm_t_<hash>[_<n>]  { u: <bookmark url>, t: <first original title>, a?: [<titles>], m?: 1 }
@@ -13,7 +13,7 @@
 //                           so duplicate URLs with different titles survive manual reordering.
 //   bbm_folder_titles       { <folder id>: <title> }  local backup for hidden folder names
 //                           (folders have no URL for cross-device matching).
-//   bbm_sep_cached_<type>   true once each hosted separator page was opened once so Chrome caches its favicon.
+//   bbm_sep_cached_<type>   true once a hosted separator page has loaded once, so Chrome has its favicon.
 
 const ENTRY_PREFIX = 'bbm_t_';
 const LEGACY_KEY = 'bbm_hidden_titles';
@@ -32,21 +32,9 @@ const SYNC_QUOTA_BYTES = 102400;
 const SYNC_MAX_ITEM_BYTES = 8192;
 const SYNC_MAX_ITEMS = 512;
 const BACKUP_FORMAT = 'bookmark-bar-manager-backup';
-const BACKUP_VERSION = 2;
-const MAX_BACKUP_URL_LEN = 2048;
-const MAX_BACKUP_TITLE_LEN = 300;
-const MAX_TITLES_PER_URL = 20;
-const ALLOWED_BACKUP_SCHEMES = new Set([
-  'http:',
-  'https:',
-  'ftp:',
-  'file:',
-  'chrome:',
-  'edge:',
-  'about:',
-  'mailto:',
-  'view-source:'
-]);
+const BACKUP_VERSION = 3;
+const MAX_BACKUP_ENTRIES = 10000;
+const MAX_TITLE_LEN = 300; // for names typed in the extension; names that already exist in Chrome may be longer
 const HOSTED_SEPARATOR_URLS = {
   bar: 'https://erieker.github.io/bookmark-bar-manager/bar.html',
   dot: 'https://erieker.github.io/bookmark-bar-manager/dot.html',
@@ -59,6 +47,7 @@ const HOSTED_SEPARATOR_TITLES = {
   gap: '',
   wide: '\u2003\u2003'
 };
+const FOLDER_ORPHAN_PREFIX = 'folder:';
 const LEGACY_SEPARATOR_TITLES = { bar: '|', gap: '  ' };
 const LEGACY_SEPARATOR_URL_RE = /^chrome-extension:\/\/[a-p]{32}\/separator\.html(?:[?#].*)?$/;
 
@@ -86,7 +75,6 @@ function call(fn, ...args) {
 
 const bm = {
   tree: () => call(chrome.bookmarks.getTree.bind(chrome.bookmarks)),
-  children: (id) => call(chrome.bookmarks.getChildren.bind(chrome.bookmarks), id),
   get: (id) => call(chrome.bookmarks.get.bind(chrome.bookmarks), id).then((r) => (r && r[0]) || null),
   update: (id, changes) => call(chrome.bookmarks.update.bind(chrome.bookmarks), id, changes),
   create: (props) => call(chrome.bookmarks.create.bind(chrome.bookmarks), props),
@@ -161,7 +149,7 @@ function entryTitles(entry) {
 
 function makeEntryValue(url, titles, legacyFlag) {
   const value = { u: url, t: titles[0] };
-  if (titles.length > 1) value.a = titles;
+  if (!allSame(titles)) value.a = titles;
   if (legacyFlag) value.m = 1;
   return value;
 }
@@ -207,8 +195,7 @@ function parseSyncMap(all) {
         }
       }
       if (added) {
-        const compact = allSame(merged) ? [merged[0]] : merged;
-        existing.entry = makeEntryValue(v.u, compact, existing.entry.m === 1 || v.m === 1);
+        existing.entry = makeEntryValue(v.u, merged, existing.entry.m === 1 || v.m === 1);
       }
     }
   }
@@ -229,6 +216,16 @@ async function getLocalMap(key) {
   const data = await local.get(key);
   const raw = data[key];
   return isPlainObject(raw) ? { ...raw } : {};
+}
+
+function isLocalTitle(rec) {
+  return isPlainObject(rec) && typeof rec.u === 'string' && typeof rec.t === 'string' && rec.t !== '';
+}
+
+// Saved name of a folder this extension hid, or '' if there is none.
+function savedFolderName(localFolders, id) {
+  const saved = Object.prototype.hasOwnProperty.call(localFolders, id) ? localFolders[id] : '';
+  return typeof saved === 'string' ? saved : '';
 }
 
 function isSeparator(item) {
@@ -268,13 +265,10 @@ function isHiddenFolderCandidate(item) {
   return !!item && !item.url && item.title === '';
 }
 
-function isAllowedBackupUrl(rawUrl) {
-  if (typeof rawUrl !== 'string' || rawUrl.length === 0 || rawUrl.length > MAX_BACKUP_URL_LEN) {
-    return false;
-  }
+function isParsableUrl(value) {
+  if (typeof value !== 'string') return false;
   try {
-    const parsed = new URL(rawUrl);
-    return ALLOWED_BACKUP_SCHEMES.has(parsed.protocol);
+    return !!new URL(value);
   } catch (_) {
     return false;
   }
@@ -282,91 +276,155 @@ function isAllowedBackupUrl(rawUrl) {
 
 // ---------- bookmarks bars lookup (Chrome 134+ account & local bars) ----------
 
-async function getBars() {
-  const tree = await bm.tree();
-  const roots = (tree && tree[0] && tree[0].children) || [];
+function findBarNodes(roots) {
   const barNodes = roots.filter((node) => node.folderType === 'bookmarks-bar');
   if (barNodes.length > 0) {
     // Show Google account (syncing) bar first, then local-only bar(s).
-    barNodes.sort((a, b) => Number(b.syncing === true) - Number(a.syncing === true));
-    return barNodes.map((node) => ({
-      id: node.id,
-      title: node.title || t('defaultBarTitle'),
-      syncing: node.syncing === true ? true : (node.syncing === false ? false : null)
-    }));
+    return barNodes.sort((a, b) => Number(b.syncing === true) - Number(a.syncing === true));
   }
   // Fallback for older Chrome versions (< 134) without folderType.
   const legacy = roots.find((node) => node.id === '1') || roots[0];
   if (!legacy) throw new Error(t('errBarNotFound'));
-  return [{
-    id: legacy.id,
-    title: legacy.title || t('defaultBarTitle'),
-    syncing: null
-  }];
+  return [legacy];
 }
 
-async function loadBarsWithItems() {
-  const bars = await getBars();
-  const childrenLists = await Promise.all(bars.map((bar) => bm.children(bar.id)));
-  const barsWithItems = bars.map((bar, i) => ({ ...bar, items: childrenLists[i] }));
-  const flatItems = childrenLists.flat();
-  return { bars: barsWithItems, flatItems };
+// bars:      the bookmarks bar(s) with their direct items
+// flatItems: those direct items in one list
+// outside:   everything without a name that sits anywhere else (inside folders, other bookmarks). Users move
+//            hidden bookmarks there, so their names must stay saved and must be restorable.
+async function loadItems() {
+  const tree = await bm.tree();
+  const roots = (tree && tree[0] && tree[0].children) || [];
+  const barNodes = findBarNodes(roots);
+  const bars = barNodes.map((node) => ({
+    id: node.id,
+    title: node.title || t('defaultBarTitle'),
+    syncing: typeof node.syncing === 'boolean' ? node.syncing : null,
+    items: node.children || []
+  }));
+  const barIds = new Set(barNodes.map((node) => node.id));
+  const outside = [];
+  const collect = (parent) => {
+    for (const node of parent.children || []) {
+      if (!barIds.has(parent.id) && (isHiddenCandidate(node) || isHiddenFolderCandidate(node))) {
+        outside.push({ ...node, parentTitle: parent.title });
+      }
+      collect(node);
+    }
+  };
+  roots.forEach(collect);
+  return { roots, bars, flatItems: bars.flatMap((bar) => bar.items), outside };
 }
 
-// Only items that sit directly in one of the bookmarks bars may be touched (S5).
-async function getBarBookmarkContext(id) {
+// Only items that sit directly in one of the bookmarks bars may be changed (S5).
+// The one exception is restoreBatchUnsafe: it gives names back wherever the item is now.
+function requireBarItem({ flatItems }, id) {
   if (!isValidId(id)) throw new Error(t('errInvalidBookmarkId'));
-  const { bars, flatItems } = await loadBarsWithItems();
-  const item = flatItems.find((entry) => entry.id === id) || null;
-  if (!item || !bars.some((bar) => bar.id === item.parentId)) {
-    throw new Error(t('errBookmarkNotInBar'));
-  }
-  return { item, bars, flatItems };
+  const item = flatItems.find((entry) => entry.id === id);
+  if (!item) throw new Error(t('errBookmarkNotInBar'));
+  return item;
 }
 
-// ---------- duplicate-URL title resolution ----------
+// ---------- state shared by all actions ----------
 
-function resolveHiddenMap(flatItems, byUrl, localTitles) {
+// Loads bookmarks and saved names once and brings the saved names up to date with changes made in Chrome.
+async function loadState() {
+  const [loaded, all, localTitles, localFolders] = await Promise.all([
+    loadItems(),
+    sync.get(null),
+    getLocalMap(LOCAL_TITLES_KEY),
+    getLocalMap(LOCAL_FOLDERS_KEY)
+  ]);
+  const state = {
+    ...loaded,
+    items: [...loaded.flatItems, ...loaded.outside],
+    all,
+    ...parseSyncMap(all),
+    localTitles,
+    localFolders
+  };
+  await migrateBarItems(state);
+  await followChangedUrls(state);
+  await healSyncFromLocalTitles(state);
+  state.hiddenMap = resolveHiddenMap(state);
+  return state;
+}
+
+// Writes to chrome.storage.sync and keeps the loaded state in line. New entries are written before old ones go.
+async function writeSync(state, set, remove = []) {
+  if (Object.keys(set).length > 0) await sync.set(set);
+  Object.assign(state.all, set);
+  if (remove.length > 0) await sync.remove(remove);
+  for (const key of remove) delete state.all[key];
+  Object.assign(state, parseSyncMap(state.all));
+}
+
+// ---------- which bookmark has which saved name ----------
+
+// First the exact match by bookmark ID. `pools` holds the names per URL that nobody has claimed that way.
+function claimByLocalTitles({ items, byUrl, localTitles }) {
   const resolved = new Map();
-  const remainingByUrl = new Map();
-
-  for (const item of flatItems) {
+  const pools = new Map();
+  for (const item of items) {
     if (!isHiddenCandidate(item)) continue;
     const rec = byUrl.get(item.url);
-    if (rec && !remainingByUrl.has(item.url)) {
-      remainingByUrl.set(item.url, entryTitles(rec.entry).slice());
-    }
+    if (rec && !pools.has(item.url)) pools.set(item.url, entryTitles(rec.entry).slice());
     const localRec = localTitles[item.id];
-    if (isPlainObject(localRec) && localRec.u === item.url && typeof localRec.t === 'string' && localRec.t !== '') {
-      resolved.set(item.id, { title: localRec.t, fromLegacy: !!(rec && rec.entry.m === 1) });
-      const pool = remainingByUrl.get(item.url);
-      if (pool) {
-        const idx = pool.indexOf(localRec.t);
-        if (idx >= 0) pool.splice(idx, 1);
-      }
-    }
+    if (!isLocalTitle(localRec) || localRec.u !== item.url) continue;
+    resolved.set(item.id, { title: localRec.t, fromLegacy: !!(rec && rec.entry.m === 1) });
+    const pool = pools.get(item.url) || [];
+    if (pool.includes(localRec.t)) pool.splice(pool.indexOf(localRec.t), 1);
   }
+  return { resolved, pools };
+}
 
+function resolveHiddenMap(state) {
+  const { flatItems, outside, byUrl } = state;
+  const { resolved, pools } = claimByLocalTitles(state);
   for (const item of flatItems) {
-    if (!isHiddenCandidate(item) || resolved.has(item.id)) continue;
-    const rec = byUrl.get(item.url);
-    if (!rec) continue;
-    const pool = remainingByUrl.get(item.url) || [];
-    const fallback = entryTitles(rec.entry)[0];
-    const title = pool.length > 0 ? pool.shift() : fallback;
-    if (typeof title === 'string' && title !== '') {
-      resolved.set(item.id, { title, fromLegacy: rec.entry.m === 1 });
-    }
+    if (!isHiddenCandidate(item) || resolved.has(item.id) || !byUrl.has(item.url)) continue;
+    const { entry } = byUrl.get(item.url);
+    const title = pools.get(item.url).shift() || entryTitles(entry)[0];
+    resolved.set(item.id, { title, fromLegacy: entry.m === 1 });
   }
-
+  // Elsewhere a missing name can be on purpose, so those bookmarks only get a name that is left over.
+  for (const item of outside) {
+    if (!isHiddenCandidate(item) || resolved.has(item.id)) continue;
+    const title = (pools.get(item.url) || []).shift();
+    if (title) resolved.set(item.id, { title, fromLegacy: byUrl.get(item.url).entry.m === 1 });
+  }
   return resolved;
 }
 
-function findOrphanSyncEntries(flatItems, allSyncEntries, byUrl) {
-  const hiddenUrls = new Set();
-  for (const item of flatItems) {
-    if (isHiddenCandidate(item)) hiddenUrls.add(item.url);
+// Names to keep saved for one URL, in item order: all hidden ones plus the visible items about to be hidden.
+function titlesToSave({ items, hiddenMap }, url, hidingIds = new Set()) {
+  return items
+    .filter((item) => item.url === url)
+    .map((item) => {
+      if (hidingIds.has(item.id)) return item.title;
+      return isHiddenCandidate(item) && hiddenMap.has(item.id) ? hiddenMap.get(item.id).title : '';
+    })
+    .filter((title) => title !== '');
+}
+
+// After names were restored: reduce the sync entries of these URLs to what is still hidden.
+async function trimSyncEntries(state, urls) {
+  const set = {};
+  const remove = [];
+  for (const url of urls) {
+    const rec = state.byUrl.get(url);
+    if (!rec) continue;
+    const titles = titlesToSave(state, url);
+    if (titles.length === 0) remove.push(rec.key);
+    else set[rec.key] = makeEntryValue(url, titles, rec.entry.m === 1);
   }
+  await writeSync(state, set, remove);
+}
+
+// ---------- leftovers of deleted bookmarks ----------
+
+function findOrphanSyncEntries({ items, allSyncEntries, byUrl }) {
+  const hiddenUrls = new Set(items.filter(isHiddenCandidate).map((item) => item.url));
   return allSyncEntries
     .filter(({ key, entry }) => {
       const titles = entryTitles(entry);
@@ -382,109 +440,133 @@ function findOrphanSyncEntries(flatItems, allSyncEntries, byUrl) {
     })
     .map(({ key, entry }) => ({
       key,
-      url: isPlainObject(entry) && typeof entry.u === 'string' ? entry.u : '',
-      titles: entryTitles(entry)
+      names: entryTitles(entry),
+      url: isPlainObject(entry) && typeof entry.u === 'string' ? entry.u : ''
     }));
 }
 
-function findOrphanLocalTitleIds(flatItems, localTitles) {
-  const hiddenById = new Map();
-  for (const item of flatItems) {
-    if (isHiddenCandidate(item)) hiddenById.set(item.id, item);
-  }
-  return Object.keys(localTitles).filter((id) => {
-    const rec = localTitles[id];
-    const item = hiddenById.get(id);
-    // Keep localTitles whenever the hidden bookmark still exists on this device (protects local-bar items
-    // if another device deleted the shared sync entry during orphan cleanup).
-    return !item || !isPlainObject(rec) || rec.u !== item.url || typeof rec.t !== 'string' || rec.t === '';
-  });
+function findOrphanFolders({ items, localFolders }) {
+  const hiddenFolderIds = new Set(items.filter(isHiddenFolderCandidate).map((item) => item.id));
+  return Object.keys(localFolders)
+    .filter((id) => !hiddenFolderIds.has(id))
+    .map((id) => ({ key: FOLDER_ORPHAN_PREFIX + id, names: [savedFolderName(localFolders, id)].filter(Boolean), url: '' }));
 }
 
-async function pruneStaleLocalTitles(flatItems, localTitles) {
-  const staleIds = findOrphanLocalTitleIds(flatItems, localTitles);
-  if (staleIds.length === 0) return 0;
+function findOrphans(state) {
+  return [...findOrphanSyncEntries(state), ...findOrphanFolders(state)];
+}
+
+// Local records are kept as long as the bookmark exists without a name on this device (protects local-bar items
+// if another device deleted the shared sync entry during orphan cleanup).
+async function pruneStaleLocalTitles({ items, localTitles }) {
+  const hiddenById = new Map(items.filter(isHiddenCandidate).map((item) => [item.id, item]));
+  const staleIds = Object.keys(localTitles).filter((id) => {
+    const rec = localTitles[id];
+    return !hiddenById.has(id) || !isLocalTitle(rec) || rec.u !== hiddenById.get(id).url;
+  });
+  if (staleIds.length === 0) return;
   for (const id of staleIds) delete localTitles[id];
   await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
-  return staleIds.length;
+}
+
+// ---------- keep saved names in line with changes made in Chrome ----------
+
+// The address of a hidden bookmark was edited in Chrome: its saved name moves along to the new address.
+async function followChangedUrls(state) {
+  const { items, localTitles } = state;
+  const { pools } = claimByLocalTitles(state);
+  const changed = items.filter((item) => {
+    const rec = localTitles[item.id];
+    if (!isHiddenCandidate(item) || !isLocalTitle(rec) || rec.u === item.url) return false;
+    // An unclaimed name is waiting at the new address: another device already moved it, or Chrome gave out new IDs.
+    return (pools.get(item.url) || []).length === 0;
+  });
+  if (changed.length === 0) return;
+
+  const movedAway = new Map();
+  for (const item of changed) {
+    const { u, t: title } = localTitles[item.id];
+    movedAway.set(u, [...(movedAway.get(u) || []), title]);
+    localTitles[item.id] = { u: item.url, t: title };
+  }
+  try {
+    // From here on the name is safe on this device, whatever happens to the sync entries.
+    await local.set({ [LOCAL_TITLES_KEY]: localTitles });
+    state.hiddenMap = resolveHiddenMap(state);
+    const usedKeys = new Set(state.usedKeys);
+    const set = {};
+    const remove = [];
+    for (const url of new Set(changed.map((item) => item.url))) {
+      const { key, entry } = findSlotForUrl(url, usedKeys, state.byUrl);
+      const titles = titlesToSave(state, url);
+      const others = entryTitles(entry).filter((title) => !titles.includes(title));
+      set[key] = makeEntryValue(url, [...titles, ...others], entry && entry.m === 1);
+      usedKeys.add(key);
+    }
+    for (const [url, gone] of movedAway) {
+      const rec = state.byUrl.get(url);
+      if (!rec) continue;
+      const needed = titlesToSave(state, url);
+      const titles = entryTitles(rec.entry).filter((title) => needed.includes(title) || !gone.includes(title));
+      if (titles.length === 0) remove.push(rec.key);
+      else set[rec.key] = makeEntryValue(url, titles, rec.entry.m === 1);
+    }
+    await writeSync(state, set, remove);
+  } catch (_) {
+    // Sync storage full or offline: the local record keeps the name, healSyncFromLocalTitles retries next time.
+  }
 }
 
 // Re-seeds chrome.storage.sync if another device removed a sync entry for a bookmark still hidden here.
-async function healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles) {
+async function healSyncFromLocalTitles(state) {
+  const { items, byUrl, localTitles } = state;
   const missingByUrl = new Map();
-  for (const item of flatItems) {
+  for (const item of items) {
     if (!isHiddenCandidate(item) || byUrl.has(item.url)) continue;
     const rec = localTitles[item.id];
-    if (!isPlainObject(rec) || rec.u !== item.url || typeof rec.t !== 'string' || rec.t === '') continue;
-    if (!missingByUrl.has(item.url)) missingByUrl.set(item.url, []);
-    missingByUrl.get(item.url).push(rec.t);
+    if (!isLocalTitle(rec) || rec.u !== item.url) continue;
+    missingByUrl.set(item.url, [...(missingByUrl.get(item.url) || []), rec.t]);
   }
   if (missingByUrl.size === 0) return;
-  const toWrite = {};
-  for (const [url, titles] of missingByUrl.entries()) {
+  const usedKeys = new Set(state.usedKeys);
+  const set = {};
+  for (const [url, titles] of missingByUrl) {
     try {
       const { key } = findSlotForUrl(url, usedKeys, byUrl);
-      const compact = allSame(titles) ? [titles[0]] : titles;
-      const value = makeEntryValue(url, compact, false);
+      const value = makeEntryValue(url, titles, false);
       if (entryByteSize(key, value) > SYNC_MAX_ITEM_BYTES) continue;
-      toWrite[key] = value;
+      set[key] = value;
       usedKeys.add(key);
-      byUrl.set(url, { key, entry: value, rawTitles: compact.slice() });
     } catch (_) {}
   }
-  if (Object.keys(toWrite).length > 0) {
-    await sync.set(toWrite).catch(() => {});
-  }
-}
-
-function findOrphanFolderIds(flatItems, localFolders) {
-  const hiddenFolderIds = new Set();
-  for (const item of flatItems) {
-    if (isHiddenFolderCandidate(item)) hiddenFolderIds.add(item.id);
-  }
-  return Object.keys(localFolders).filter((id) => !hiddenFolderIds.has(id));
+  await writeSync(state, set).catch(() => {});
 }
 
 // ---------- migration from v1.0.6 (keyed by ID) ----------
 
-async function migrateBarItems(flatItems, byUrl, usedKeys, legacy) {
-  if (!isPlainObject(legacy)) return;
-  const toWrite = {};
-  const staged = [];
+async function migrateBarItems(state) {
+  const { flatItems, byUrl, legacy } = state;
+  const usedKeys = new Set(state.usedKeys);
+  const migratedUrls = new Set();
+  const set = {};
   for (const item of flatItems) {
-    if (!isHiddenCandidate(item)) continue;
-    if (byUrl.has(item.url)) continue;
+    if (!isHiddenCandidate(item) || byUrl.has(item.url) || migratedUrls.has(item.url)) continue;
     const legacyTitle = legacy[item.id];
     if (typeof legacyTitle !== 'string' || legacyTitle === '') continue;
     try {
-      const { key, entry } = findSlotForUrl(item.url, usedKeys, byUrl);
-      if (entry) continue;
+      const { key } = findSlotForUrl(item.url, usedKeys, byUrl);
       const migrated = makeEntryValue(item.url, [legacyTitle], true);
       if (entryByteSize(key, migrated) > SYNC_MAX_ITEM_BYTES) continue;
-      toWrite[key] = migrated;
+      set[key] = migrated;
       usedKeys.add(key);
-      byUrl.set(item.url, { key, entry: migrated, rawTitles: [legacyTitle] });
-      staged.push({ key, url: item.url });
+      migratedUrls.add(item.url);
     } catch (_) {}
   }
-  if (staged.length > 0) {
-    try {
-      await sync.set(toWrite);
-    } catch (_) {
-      for (const s of staged) {
-        usedKeys.delete(s.key);
-        byUrl.delete(s.url);
-      }
-    }
-  }
+  await writeSync(state, set).catch(() => {});
 }
 
 function ensureMigrated() {
-  return serialized(async () => {
-    const [{ flatItems }, all] = await Promise.all([loadBarsWithItems(), sync.get(null)]);
-    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
-    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-  });
+  return serialized(loadState);
 }
 
 async function getSettings() {
@@ -516,43 +598,45 @@ refreshSettingsCache();
 
 const warmingTypes = new Set();
 
+// Chrome only shows a page's icon in the bookmarks bar after loading the page once. The hosted page closes its own
+// tab when it has loaded, so an error page (offline, blocked) never counts as loaded and is tried again next time.
 async function warmSeparatorFavicon(type) {
   const flagKey = SEP_CACHED_KEYS[type];
-  if (!flagKey || warmingTypes.has(type)) return;
-  const data = await local.get(flagKey);
-  if (data[flagKey] || warmingTypes.has(type)) return;
+  if (!flagKey || warmingTypes.has(type) || navigator.onLine === false) return;
   warmingTypes.add(type);
   try {
+    const data = await local.get(flagKey);
+    if (data[flagKey]) {
+      warmingTypes.delete(type);
+      return;
+    }
     const tab = await call(chrome.tabs.create.bind(chrome.tabs), {
       url: HOSTED_SEPARATOR_URLS[type],
       active: false
     });
-    if (tab && typeof tab.id === 'number' && chrome.tabs && chrome.tabs.onUpdated && chrome.tabs.remove) {
-      let closed = false;
-      let loaded = false;
-      const cleanup = () => {
-        if (closed) return;
-        closed = true;
-        warmingTypes.delete(type);
-        chrome.tabs.onUpdated.removeListener(onUpdated);
-        clearTimeout(fallbackTimer);
-        clearTimeout(closeTimer);
-        chrome.tabs.remove(tab.id, () => { void chrome.runtime.lastError; });
-      };
-      let closeTimer = null;
-      const onUpdated = (tabId, changeInfo) => {
-        if (tabId === tab.id && changeInfo.status === 'complete' && !loaded) {
-          loaded = true;
-          local.set({ [flagKey]: true }).catch(() => {});
-          closeTimer = setTimeout(cleanup, 700);
-        }
-      };
-      chrome.tabs.onUpdated.addListener(onUpdated);
-      const fallbackTimer = setTimeout(cleanup, 6000);
-    } else {
-      await local.set({ [flagKey]: true });
+    let loaded = false;
+    const onUpdated = (tabId, changeInfo) => {
+      if (tabId === tab.id && changeInfo.status === 'complete') loaded = true;
+    };
+    const finish = () => {
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onRemoved.removeListener(onRemoved);
+      clearTimeout(timer);
       warmingTypes.delete(type);
-    }
+    };
+    const onRemoved = (tabId, removeInfo) => {
+      if (tabId !== tab.id) return;
+      finish();
+      if (loaded && !(removeInfo && removeInfo.isWindowClosing)) {
+        local.set({ [flagKey]: true }).catch(() => {});
+      }
+    };
+    const timer = setTimeout(() => {
+      finish();
+      chrome.tabs.remove(tab.id, () => { void chrome.runtime.lastError; });
+    }, 6000);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onRemoved.addListener(onRemoved);
   } catch (_) {
     warmingTypes.delete(type);
     // Non-fatal: separator still works; Chrome caches its favicon once visited.
@@ -579,121 +663,71 @@ async function hideFolderUnsafe(item, localFolders) {
 
 async function showFolderUnsafe(item, localFolders) {
   if (item.title !== '') throw new Error(t('errAlreadyHasName'));
-  const saved = localFolders[item.id];
-  if (typeof saved !== 'string' || saved === '') throw new Error(t('errNoSavedName'));
+  const saved = savedFolderName(localFolders, item.id);
+  if (saved === '') throw new Error(t('errNoSavedName'));
   await bm.update(item.id, { title: saved });
   item.title = saved;
   delete localFolders[item.id];
   await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
 }
 
-async function hideOneUnsafe(item, flatItems, byUrl, usedKeys, localTitles, localFolders) {
-  if (!item.url) return hideFolderUnsafe(item, localFolders);
+async function hideOneUnsafe(state, item) {
+  const { localTitles, hiddenMap } = state;
+  if (!item.url) return hideFolderUnsafe(item, state.localFolders);
   if (isSeparator(item)) throw new Error(t('errSeparatorNoText'));
   if (item.title === '') throw new Error(t('errNoNameToHide'));
 
-  const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
-  const { key: slotKey, entry: prevSync } = findSlotForUrl(item.url, usedKeys, byUrl);
+  const { title, url } = item;
+  const { key, entry: prevSync } = findSlotForUrl(url, state.usedKeys, state.byUrl);
+  const nextSync = makeEntryValue(url, titlesToSave(state, url, new Set([item.id])), prevSync && prevSync.m === 1);
+  const prevLocal = localTitles[item.id];
 
-  const orderedTitles = [];
-  for (const candidate of flatItems) {
-    if (candidate.id === item.id) {
-      orderedTitles.push(item.title);
-    } else if (isHiddenCandidate(candidate) && candidate.url === item.url) {
-      const info = hiddenMap.get(candidate.id);
-      if (info && info.title) orderedTitles.push(info.title);
-    }
-  }
-  const nextTitles = allSame(orderedTitles) ? [orderedTitles[0]] : orderedTitles;
-  const nextSyncEntry = makeEntryValue(item.url, nextTitles, prevSync && prevSync.m === 1);
-  const prevLocal = Object.prototype.hasOwnProperty.call(localTitles, item.id) ? localTitles[item.id] : undefined;
-
-  await sync.set({ [slotKey]: nextSyncEntry });
+  await writeSync(state, { [key]: nextSync });
   try {
-    const check = await sync.get(slotKey);
-    if (!check[slotKey] || check[slotKey].u !== item.url || !entryTitles(check[slotKey]).includes(item.title)) {
+    const check = await sync.get(key);
+    if (!check[key] || check[key].u !== url || !entryTitles(check[key]).includes(title)) {
       throw new Error(t('errSaveFailed'));
     }
-    localTitles[item.id] = { u: item.url, t: item.title };
+    localTitles[item.id] = { u: url, t: title };
     await local.set({ [LOCAL_TITLES_KEY]: localTitles });
     await bm.update(item.id, { title: '' });
   } catch (err) {
-    if (prevSync) await sync.set({ [slotKey]: prevSync }).catch(() => {});
-    else await sync.remove(slotKey).catch(() => {});
+    await (prevSync ? writeSync(state, { [key]: prevSync }) : writeSync(state, {}, [key])).catch(() => {});
     if (prevLocal !== undefined) localTitles[item.id] = prevLocal;
     else delete localTitles[item.id];
     await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
     throw err;
   }
-
   item.title = '';
-  usedKeys.add(slotKey);
-  byUrl.set(item.url, { key: slotKey, entry: nextSyncEntry, rawTitles: nextTitles.slice() });
+  hiddenMap.set(item.id, { title, fromLegacy: nextSync.m === 1 });
 }
 
-async function showOneUnsafe(item, flatItems, byUrl, localTitles, localFolders) {
-  if (!item.url) return showFolderUnsafe(item, localFolders);
+async function showOneUnsafe(state, item) {
+  const { localTitles, hiddenMap } = state;
+  if (!item.url) return showFolderUnsafe(item, state.localFolders);
   if (item.title !== '') throw new Error(t('errAlreadyHasName'));
-
-  const rec = byUrl.get(item.url);
-  const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
   const info = hiddenMap.get(item.id);
-  if (!info || !info.title) throw new Error(t('errNoSavedName'));
+  if (!info) throw new Error(t('errNoSavedName'));
 
   await bm.update(item.id, { title: info.title });
   item.title = info.title;
-
   if (Object.prototype.hasOwnProperty.call(localTitles, item.id)) {
     delete localTitles[item.id];
     await local.set({ [LOCAL_TITLES_KEY]: localTitles });
   }
-
-  if (rec) {
-    const remainingItems = flatItems.filter((other) =>
-      other.id !== item.id && isHiddenCandidate(other) && other.url === item.url
-    );
-    if (remainingItems.length === 0) {
-      await sync.remove(rec.key);
-      byUrl.delete(item.url);
-    } else {
-      const remainingTitles = remainingItems
-        .map((other) => {
-          const otherInfo = hiddenMap.get(other.id);
-          return otherInfo && otherInfo.title ? otherInfo.title : null;
-        })
-        .filter(Boolean);
-      if (remainingTitles.length > 0) {
-        const compactTitles = allSame(remainingTitles) ? [remainingTitles[0]] : remainingTitles;
-        const updatedEntry = makeEntryValue(item.url, compactTitles, rec.entry.m === 1);
-        await sync.set({ [rec.key]: updatedEntry });
-        byUrl.set(item.url, { key: rec.key, entry: updatedEntry, rawTitles: compactTitles.slice() });
-      }
-    }
-  }
+  await trimSyncEntries(state, [item.url]);
 }
 
 // ---------- actions ----------
 
 async function listBar() {
   return serialized(async () => {
-    const [{ bars, flatItems }, all, localTitles, localFolders, bytesUsed, settings] = await Promise.all([
-      loadBarsWithItems(),
-      sync.get(null),
-      getLocalMap(LOCAL_TITLES_KEY),
-      getLocalMap(LOCAL_FOLDERS_KEY),
-      sync.bytesInUse(null).catch(() => 0),
-      getSettings()
-    ]);
+    const [state, settings] = await Promise.all([loadState(), getSettings()]);
     cachedShortcutsEnabled = settings.shortcutsEnabled;
-    const { byUrl, usedKeys, allSyncEntries, legacy } = parseSyncMap(all);
-    const keysBefore = usedKeys.size;
-    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-    await pruneStaleLocalTitles(flatItems, localTitles);
-    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
-    const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
-    const syncOrphans = findOrphanSyncEntries(flatItems, allSyncEntries, byUrl);
-    const folderOrphans = findOrphanFolderIds(flatItems, localFolders);
-    const itemsUsed = Object.keys(all).length + (usedKeys.size - keysBefore);
+    await pruneStaleLocalTitles(state);
+    const { bars, flatItems, outside, hiddenMap, localFolders } = state;
+    const orphans = findOrphans(state);
+    const bytesUsed = await sync.bytesInUse(null).catch(() => 0);
 
     const urlCounts = new Map();
     for (const item of flatItems) {
@@ -714,8 +748,8 @@ async function listBar() {
           let originalTitle = item.title;
           let fromLegacy = false;
           if (isFolder && item.title === '') {
-            const savedFolder = localFolders[item.id];
-            if (typeof savedFolder === 'string' && savedFolder !== '') {
+            const savedFolder = savedFolderName(localFolders, item.id);
+            if (savedFolder !== '') {
               hidden = true;
               originalTitle = savedFolder;
             }
@@ -744,12 +778,21 @@ async function listBar() {
           };
         })
       })),
+      // Hidden names of items that no longer sit in the bar itself.
+      outside: outside
+        .map((item) => ({
+          id: item.id,
+          name: item.url ? (hiddenMap.get(item.id) || { title: '' }).title : savedFolderName(localFolders, item.id),
+          folder: item.parentTitle || savedFolderName(localFolders, item.parentId)
+        }))
+        .filter((item) => item.name !== ''),
+      orphans,
       storage: {
         bytesUsed,
         bytesQuota: SYNC_QUOTA_BYTES,
-        itemsUsed,
+        itemsUsed: Object.keys(state.all).length,
         itemsQuota: SYNC_MAX_ITEMS,
-        orphanCount: syncOrphans.length + folderOrphans.length
+        orphanCount: orphans.length
       },
       settings
     };
@@ -758,381 +801,231 @@ async function listBar() {
 
 function hideText(id) {
   return serialized(async () => {
-    const [{ item, flatItems }, all, localTitles, localFolders] = await Promise.all([
-      getBarBookmarkContext(id),
-      sync.get(null),
-      getLocalMap(LOCAL_TITLES_KEY),
-      getLocalMap(LOCAL_FOLDERS_KEY)
-    ]);
-    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
-    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
-    await hideOneUnsafe(item, flatItems, byUrl, usedKeys, localTitles, localFolders);
+    const state = await loadState();
+    await hideOneUnsafe(state, requireBarItem(state, id));
   });
 }
 
 function showText(id) {
   return serialized(async () => {
-    const [{ item, flatItems }, all, localTitles, localFolders] = await Promise.all([
-      getBarBookmarkContext(id),
-      sync.get(null),
-      getLocalMap(LOCAL_TITLES_KEY),
-      getLocalMap(LOCAL_FOLDERS_KEY)
-    ]);
-    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
-    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
-    await showOneUnsafe(item, flatItems, byUrl, localTitles, localFolders);
+    const state = await loadState();
+    await showOneUnsafe(state, requireBarItem(state, id));
   });
 }
 
 function hideAllText() {
   return serialized(async () => {
-    const [{ flatItems }, all, localTitles] = await Promise.all([
-      loadBarsWithItems(),
-      sync.get(null),
-      getLocalMap(LOCAL_TITLES_KEY)
-    ]);
-    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
-    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
-    const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
-
+    const state = await loadState();
     // Intentionally leaves folders untouched during bulk hide.
-    const targets = flatItems.filter((item) => item.url && !isSeparator(item) && item.title !== '');
-    if (targets.length === 0) return { hidden: 0, failed: 0, hiddenIds: [] };
-
-    const targetIds = new Set(targets.map((item) => item.id));
-    const targetUrls = new Set(targets.map((item) => item.url));
-    const syncBatch = {};
-    const prevSyncByUrl = new Map();
-    const slotByUrl = new Map();
-    const skippedUrls = new Set();
-
-    for (const url of targetUrls) {
-      try {
-        const { key: slotKey, entry: prevSync } = findSlotForUrl(url, usedKeys, byUrl);
-        const orderedTitles = [];
-        for (const candidate of flatItems) {
-          if (targetIds.has(candidate.id) && candidate.url === url) {
-            orderedTitles.push(candidate.title);
-          } else if (isHiddenCandidate(candidate) && candidate.url === url) {
-            const info = hiddenMap.get(candidate.id);
-            if (info && info.title) orderedTitles.push(info.title);
-          }
-        }
-        const compact = allSame(orderedTitles) ? [orderedTitles[0]] : orderedTitles;
-        const nextEntry = makeEntryValue(url, compact, !!(prevSync && prevSync.m === 1));
-        if (entryByteSize(slotKey, nextEntry) > SYNC_MAX_ITEM_BYTES) {
-          skippedUrls.add(url);
-          continue;
-        }
-        prevSyncByUrl.set(url, { key: slotKey, entry: prevSync });
-        slotByUrl.set(url, slotKey);
-        syncBatch[slotKey] = nextEntry;
-        usedKeys.add(slotKey);
-      } catch (_) {
-        skippedUrls.add(url);
-      }
-    }
-
-    const batchTargets = targets.filter((item) => !skippedUrls.has(item.url));
-    let failed = targets.length - batchTargets.length;
-    if (batchTargets.length === 0) return { hidden: 0, failed, hiddenIds: [] };
-
-    // Persist all backups in ONE sync.set + ONE local.set before clearing any bookmark titles
-    // (avoids Chrome's 120 writes/min storage.sync rate limit on large bars).
-    let batchSaved = false;
-    const prevLocalById = new Map();
-    try {
-      const slotKeys = Object.keys(syncBatch);
-      await sync.set(syncBatch);
-      const verify = await sync.get(slotKeys);
-      for (const [url, slotKey] of slotByUrl.entries()) {
-        if (!verify[slotKey] || verify[slotKey].u !== url) throw new Error(t('errSaveFailed'));
-      }
-      for (const item of batchTargets) {
-        prevLocalById.set(
-          item.id,
-          Object.prototype.hasOwnProperty.call(localTitles, item.id) ? localTitles[item.id] : undefined
-        );
-        localTitles[item.id] = { u: item.url, t: item.title };
-      }
-      await local.set({ [LOCAL_TITLES_KEY]: localTitles });
-      for (const [url, slotKey] of slotByUrl.entries()) {
-        byUrl.set(url, { key: slotKey, entry: syncBatch[slotKey], rawTitles: entryTitles(syncBatch[slotKey]) });
-      }
-      batchSaved = true;
-    } catch (_) {
-      // Roll back batch attempt and fall back to per-item hiding so partial progress up to quota still works.
-      const toRestore = {};
-      const toRemove = [];
-      for (const { key, entry } of prevSyncByUrl.values()) {
-        if (entry) toRestore[key] = entry;
-        else {
-          toRemove.push(key);
-          usedKeys.delete(key);
-        }
-      }
-      if (Object.keys(toRestore).length > 0) await sync.set(toRestore).catch(() => {});
-      if (toRemove.length > 0) await sync.remove(toRemove).catch(() => {});
-      for (const [id, prev] of prevLocalById.entries()) {
-        if (prev !== undefined) localTitles[id] = prev;
-        else delete localTitles[id];
-      }
-      if (prevLocalById.size > 0) await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
-    }
-
-    let hidden = 0;
-    const hiddenIds = [];
-
-    if (!batchSaved) {
-      const localFolders = await getLocalMap(LOCAL_FOLDERS_KEY);
-      for (const item of batchTargets) {
-        try {
-          await hideOneUnsafe(item, flatItems, byUrl, usedKeys, localTitles, localFolders);
-          hiddenIds.push(item.id);
-          hidden++;
-        } catch (_) {
-          failed++;
-        }
-      }
-      return { hidden, failed, hiddenIds };
-    }
-
-    const failedUrls = new Set();
-    let localDirty = false;
-    for (const item of batchTargets) {
-      try {
-        await bm.update(item.id, { title: '' });
-        item.title = '';
-        hiddenIds.push(item.id);
-        hidden++;
-      } catch (_) {
-        failed++;
-        failedUrls.add(item.url);
-        const prev = prevLocalById.get(item.id);
-        if (prev !== undefined) localTitles[item.id] = prev;
-        else delete localTitles[item.id];
-        localDirty = true;
-      }
-    }
-
-    if (localDirty) {
-      await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
-    }
-    if (failedUrls.size > 0) {
-      const fixSet = {};
-      const fixRemove = [];
-      const currentHiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
-      for (const url of failedUrls) {
-        const slotKey = slotByUrl.get(url);
-        const prev = prevSyncByUrl.get(url);
-        const remaining = flatItems.filter((c) => isHiddenCandidate(c) && c.url === url);
-        if (remaining.length === 0) {
-          fixRemove.push(slotKey);
-          byUrl.delete(url);
-        } else {
-          const titles = remaining
-            .map((c) => (currentHiddenMap.get(c.id) || {}).title)
-            .filter(Boolean);
-          if (titles.length > 0) {
-            const compact = allSame(titles) ? [titles[0]] : titles;
-            fixSet[slotKey] = makeEntryValue(url, compact, !!(prev && prev.entry && prev.entry.m === 1));
-          }
-        }
-      }
-      if (Object.keys(fixSet).length > 0) await sync.set(fixSet).catch(() => {});
-      if (fixRemove.length > 0) await sync.remove(fixRemove).catch(() => {});
-    }
-
-    return { hidden, failed, hiddenIds };
+    return hideBatchUnsafe(state, state.flatItems.filter((item) => item.url));
   });
 }
 
-async function restoreBatchUnsafe(shouldRestore, flatItems, byUrl, localTitles, localFolders) {
-  const hiddenMap = resolveHiddenMap(flatItems, byUrl, localTitles);
-  let restored = 0;
-  let failed = 0;
-  let localTitlesChanged = false;
-  let localFoldersChanged = false;
+function hideManyText(ids) {
+  return serialized(async () => {
+    const wanted = toIdSet(ids);
+    const state = await loadState();
+    return hideBatchUnsafe(state, state.flatItems.filter((item) => wanted.has(item.id)));
+  });
+}
+
+function toIdSet(ids) {
+  if (!Array.isArray(ids)) throw new Error(t('errInvalidBookmarkId'));
+  return new Set(ids.filter(isValidId));
+}
+
+async function hideBatchUnsafe(state, candidates) {
+  const { localTitles, hiddenMap } = state;
+  const targets = candidates.filter((item) => item.title !== '' && !isSeparator(item));
+  const result = { hidden: 0, failed: 0, hiddenIds: [] };
+  const hideOneByOne = async (items) => {
+    for (const item of items) {
+      try {
+        await hideOneUnsafe(state, item);
+        result.hiddenIds.push(item.id);
+        result.hidden++;
+      } catch (_) {
+        result.failed++;
+      }
+    }
+  };
+  await hideOneByOne(targets.filter((item) => !item.url));
+
+  const bookmarks = targets.filter((item) => item.url);
+  const hidingIds = new Set(bookmarks.map((item) => item.id));
+  const usedKeys = new Set(state.usedKeys);
+  const set = {};
+  const before = {};
+  const batchUrls = new Set();
+  for (const url of new Set(bookmarks.map((item) => item.url))) {
+    try {
+      const { key, entry } = findSlotForUrl(url, usedKeys, state.byUrl);
+      const value = makeEntryValue(url, titlesToSave(state, url, hidingIds), entry && entry.m === 1);
+      if (entryByteSize(key, value) > SYNC_MAX_ITEM_BYTES) continue;
+      set[key] = value;
+      if (entry) before[key] = entry;
+      usedKeys.add(key);
+      batchUrls.add(url);
+    } catch (_) {}
+  }
+  const batch = bookmarks.filter((item) => batchUrls.has(item.url));
+  result.failed += bookmarks.length - batch.length;
+  if (batch.length === 0) return result;
+
+  // Persist all backups in ONE sync.set + ONE local.set before clearing any bookmark titles
+  // (avoids Chrome's 120 writes/min storage.sync rate limit on large bars).
+  const localBefore = { ...localTitles };
+  try {
+    await writeSync(state, set);
+    const verify = await sync.get(Object.keys(set));
+    if (Object.keys(set).some((key) => !verify[key] || verify[key].u !== set[key].u)) throw new Error(t('errSaveFailed'));
+    for (const item of batch) localTitles[item.id] = { u: item.url, t: item.title };
+    await local.set({ [LOCAL_TITLES_KEY]: localTitles });
+  } catch (_) {
+    // Roll back batch attempt and fall back to per-item hiding so partial progress up to quota still works.
+    await writeSync(state, before, Object.keys(set).filter((key) => !(key in before))).catch(() => {});
+    for (const item of batch) {
+      if (localBefore[item.id] !== undefined) localTitles[item.id] = localBefore[item.id];
+      else delete localTitles[item.id];
+    }
+    await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
+    await hideOneByOne(batch);
+    return result;
+  }
+
+  const failedUrls = new Set();
+  for (const item of batch) {
+    try {
+      await bm.update(item.id, { title: '' });
+      hiddenMap.set(item.id, { title: item.title, fromLegacy: false });
+      item.title = '';
+      result.hiddenIds.push(item.id);
+      result.hidden++;
+    } catch (_) {
+      result.failed++;
+      failedUrls.add(item.url);
+      delete localTitles[item.id];
+    }
+  }
+  if (failedUrls.size > 0) {
+    await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
+    await trimSyncEntries(state, failedUrls).catch(() => {});
+  }
+  return result;
+}
+
+// Gives saved names back, also to items that were moved out of the bar.
+// restoredIds only lists items in the bar, because only those can be hidden again.
+async function restoreBatchUnsafe(state, shouldRestore) {
+  const { localTitles, localFolders, hiddenMap } = state;
+  const inBar = new Set(state.flatItems.map((item) => item.id));
+  const result = { restored: 0, failed: 0, restoredIds: [] };
   const affectedUrls = new Set();
 
-  for (const item of flatItems) {
-    if (!shouldRestore(item, hiddenMap)) continue;
-    if (!item.url) {
-      if (item.title !== '') {
-        failed++;
-        continue;
-      }
-      const saved = localFolders[item.id];
-      if (typeof saved !== 'string' || saved === '') {
-        failed++;
-        continue;
-      }
-      try {
-        await bm.update(item.id, { title: saved });
-        item.title = saved;
-        delete localFolders[item.id];
-        localFoldersChanged = true;
-        restored++;
-      } catch (_) {
-        failed++;
-      }
+  for (const item of state.items) {
+    if (!shouldRestore(item)) continue;
+    const saved = item.url ? (hiddenMap.get(item.id) || { title: '' }).title : savedFolderName(localFolders, item.id);
+    if (item.title !== '' || saved === '') {
+      result.failed++;
+      continue;
+    }
+    try {
+      await bm.update(item.id, { title: saved });
+    } catch (_) {
+      result.failed++;
+      continue;
+    }
+    item.title = saved;
+    result.restored++;
+    if (inBar.has(item.id)) result.restoredIds.push(item.id);
+    if (item.url) {
+      affectedUrls.add(item.url);
+      delete localTitles[item.id];
     } else {
-      if (item.title !== '') {
-        failed++;
-        continue;
-      }
-      const info = hiddenMap.get(item.id);
-      if (!info || !info.title) {
-        failed++;
-        continue;
-      }
-      try {
-        await bm.update(item.id, { title: info.title });
-        item.title = info.title;
-        affectedUrls.add(item.url);
-        if (Object.prototype.hasOwnProperty.call(localTitles, item.id)) {
-          delete localTitles[item.id];
-          localTitlesChanged = true;
-        }
-        restored++;
-      } catch (_) {
-        failed++;
-      }
+      delete localFolders[item.id];
     }
   }
 
-  if (localFoldersChanged) {
-    await local.set({ [LOCAL_FOLDERS_KEY]: localFolders }).catch(() => {});
+  if (result.restored > 0) {
+    await local.set({ [LOCAL_TITLES_KEY]: localTitles, [LOCAL_FOLDERS_KEY]: localFolders }).catch(() => {});
+    await trimSyncEntries(state, affectedUrls).catch(() => {});
   }
-  if (localTitlesChanged) {
-    await local.set({ [LOCAL_TITLES_KEY]: localTitles }).catch(() => {});
-  }
-  if (affectedUrls.size > 0) {
-    const keysToRemove = [];
-    const keysToUpdate = {};
-    for (const url of affectedUrls) {
-      const rec = byUrl.get(url);
-      if (!rec) continue;
-      const remainingItems = flatItems.filter((other) => isHiddenCandidate(other) && other.url === url);
-      if (remainingItems.length === 0) {
-        keysToRemove.push(rec.key);
-        byUrl.delete(url);
-      } else {
-        const remainingTitles = remainingItems
-          .map((other) => {
-            const otherInfo = hiddenMap.get(other.id);
-            return otherInfo && otherInfo.title ? otherInfo.title : null;
-          })
-          .filter(Boolean);
-        if (remainingTitles.length > 0) {
-          const compactTitles = allSame(remainingTitles) ? [remainingTitles[0]] : remainingTitles;
-          const updatedEntry = makeEntryValue(url, compactTitles, rec.entry.m === 1);
-          keysToUpdate[rec.key] = updatedEntry;
-          byUrl.set(url, { key: rec.key, entry: updatedEntry, rawTitles: compactTitles.slice() });
-        }
-      }
-    }
-    if (keysToRemove.length > 0) await sync.remove(keysToRemove).catch(() => {});
-    if (Object.keys(keysToUpdate).length > 0) await sync.set(keysToUpdate).catch(() => {});
-  }
-
-  return { restored, failed };
+  return result;
 }
 
 function showManyText(ids) {
   return serialized(async () => {
-    if (!Array.isArray(ids)) throw new Error(t('errInvalidBookmarkId'));
-    const validIds = new Set(ids.filter(isValidId));
-    const [{ flatItems }, all, localTitles, localFolders] = await Promise.all([
-      loadBarsWithItems(),
-      sync.get(null),
-      getLocalMap(LOCAL_TITLES_KEY),
-      getLocalMap(LOCAL_FOLDERS_KEY)
-    ]);
-    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
-    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
-    return restoreBatchUnsafe((item) => validIds.has(item.id), flatItems, byUrl, localTitles, localFolders);
+    const wanted = toIdSet(ids);
+    const state = await loadState();
+    return restoreBatchUnsafe(state, (item) => wanted.has(item.id));
   });
 }
 
 function showAllText() {
   return serialized(async () => {
-    const [{ flatItems }, all, localTitles, localFolders] = await Promise.all([
-      loadBarsWithItems(),
-      sync.get(null),
-      getLocalMap(LOCAL_TITLES_KEY),
-      getLocalMap(LOCAL_FOLDERS_KEY)
-    ]);
-    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
-    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
-    return restoreBatchUnsafe(
-      (item, hiddenMap) => {
-        const canRestoreFolder = isHiddenFolderCandidate(item) &&
-          typeof localFolders[item.id] === 'string' && localFolders[item.id] !== '';
-        const canRestoreBm = isHiddenCandidate(item) && hiddenMap.has(item.id);
-        return canRestoreFolder || canRestoreBm;
-      },
-      flatItems,
-      byUrl,
-      localTitles,
-      localFolders
-    );
+    const state = await loadState();
+    return restoreBatchUnsafe(state, (item) => (
+      item.title === '' && (state.hiddenMap.has(item.id) || (!item.url && savedFolderName(state.localFolders, item.id) !== ''))
+    ));
   });
 }
 
-async function createSeparatorUnsafe(type, requestedBarId, requestedIndex) {
+// Positions are given as the ID of the item before (null = first place), because the bar may have changed in Chrome
+// since the page was drawn. An index would then point to the wrong place.
+function indexAfter(bar, afterId) {
+  if (afterId === null) return 0;
+  if (!isValidId(afterId)) throw new Error(t('errInvalidPosition'));
+  const index = bar.items.findIndex((item) => item.id === afterId);
+  if (index < 0) throw new Error(t('errBarChanged'));
+  return index + 1;
+}
+
+function addSeparator(type, barId, afterId) {
+  return serialized(async () => {
+    if (!isValidId(barId)) throw new Error(t('errInvalidBarId'));
+    const { bars } = await loadItems();
+    const bar = bars.find((entry) => entry.id === barId);
+    if (!bar) throw new Error(t('errBarNotFound'));
+    return createSeparatorUnsafe(type, bar, indexAfter(bar, afterId));
+  });
+}
+
+// Without a bar ID (keyboard shortcut) the first bar that is in use is taken.
+function addSeparatorAtEnd(type, barId) {
+  return serialized(async () => {
+    const { bars } = await loadItems();
+    const bar = bars.find((entry) => entry.id === barId) || bars.find((entry) => entry.items.length > 0) || bars[0];
+    return createSeparatorUnsafe(type, bar, bar.items.length);
+  });
+}
+
+async function createSeparatorUnsafe(type, bar, index) {
   if (!Object.prototype.hasOwnProperty.call(HOSTED_SEPARATOR_URLS, type)) throw new Error(t('errUnknownSeparator'));
-  const { bars } = await loadBarsWithItems();
-  let targetBar = null;
-  if (requestedBarId !== undefined && requestedBarId !== null) {
-    if (!isValidId(requestedBarId)) throw new Error(t('errInvalidBarId'));
-    targetBar = bars.find((bar) => bar.id === requestedBarId) || null;
-    if (!targetBar) throw new Error(t('errBarNotFound'));
-  } else {
-    targetBar = bars.find((bar) => bar.items.length > 0) || bars[0];
-  }
-  const index = requestedIndex === null ? targetBar.items.length : requestedIndex;
-  if (!Number.isInteger(index) || index < 0 || index > targetBar.items.length) {
-    throw new Error(t('errInvalidPosition'));
-  }
-  await bm.create({
-    parentId: targetBar.id,
+  const created = await bm.create({
+    parentId: bar.id,
     index,
     title: HOSTED_SEPARATOR_TITLES[type],
     url: HOSTED_SEPARATOR_URLS[type]
   });
   await warmSeparatorFavicon(type);
-}
-
-function addSeparator(afterIndex, type, requestedBarId) {
-  return serialized(() => createSeparatorUnsafe(type, requestedBarId, afterIndex));
-}
-
-function addSeparatorAtEnd(type) {
-  return serialized(() => createSeparatorUnsafe(type, null, null));
+  return { id: created.id };
 }
 
 function removeSeparator(id) {
   return serialized(async () => {
-    const { item } = await getBarBookmarkContext(id);
+    const item = requireBarItem(await loadItems(), id);
     if (!isSeparator(item)) throw new Error(t('errOnlySeparatorsRemoved'));
     await bm.remove(item.id);
   });
 }
 
-function moveBookmark(id, targetIndex) {
+function moveBookmark(id, afterId) {
   return serialized(async () => {
-    const { item, bars } = await getBarBookmarkContext(id);
-    const bar = bars.find((b) => b.id === item.parentId);
-    if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex > bar.items.length) {
-      throw new Error(t('errInvalidPosition'));
-    }
-    const oldIndex = bar.items.findIndex((entry) => entry.id === item.id);
+    const loaded = await loadItems();
+    const item = requireBarItem(loaded, id);
+    const bar = loaded.bars.find((entry) => entry.id === item.parentId);
+    const targetIndex = indexAfter(bar, afterId);
+    const oldIndex = bar.items.indexOf(item);
     if (targetIndex === oldIndex || targetIndex === oldIndex + 1) return { moved: false };
     await bm.move(item.id, { parentId: item.parentId, index: targetIndex });
     return { moved: true };
@@ -1141,7 +1034,7 @@ function moveBookmark(id, targetIndex) {
 
 function repairSeparators() {
   return serialized(async () => {
-    const { flatItems } = await loadBarsWithItems();
+    const { flatItems } = await loadItems();
     let repaired = 0;
     const repairedTypes = new Set();
     for (const item of flatItems) {
@@ -1166,58 +1059,34 @@ function setTitle(id, title) {
   return serialized(async () => {
     if (typeof title !== 'string') throw new Error(t('errInvalidName'));
     const cleaned = title.trim();
-    if (cleaned === '' || cleaned.length > MAX_BACKUP_TITLE_LEN) throw new Error(t('errInvalidName'));
-    const [{ item, flatItems }, all, localTitles, localFolders] = await Promise.all([
-      getBarBookmarkContext(id),
-      sync.get(null),
-      getLocalMap(LOCAL_TITLES_KEY),
-      getLocalMap(LOCAL_FOLDERS_KEY)
-    ]);
+    if (cleaned === '' || cleaned.length > MAX_TITLE_LEN) throw new Error(t('errInvalidName'));
+    const state = await loadState();
+    const { localTitles, localFolders, hiddenMap } = state;
+    const item = requireBarItem(state, id);
     if (isSeparator(item)) throw new Error(t('errCannotRenameSeparator'));
 
-    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
-    if (item.title === '' && item.url) {
-      await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-      await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
-    }
-    const hiddenMap = (item.title === '' && item.url) ? resolveHiddenMap(flatItems, byUrl, localTitles) : null;
-
     // Hidden folder: keep it icon-only on the bar and update its locally backed-up folder name.
-    if (!item.url && item.title === '' && typeof localFolders[item.id] === 'string' && localFolders[item.id] !== '') {
+    if (!item.url && item.title === '' && savedFolderName(localFolders, item.id) !== '') {
       localFolders[item.id] = cleaned;
       await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
       return;
     }
 
     // Hidden bookmark: keep it icon-only on the bar and update its backed-up title in sync + local storage.
-    if (item.url && item.title === '' && hiddenMap && hiddenMap.has(item.id)) {
-      const { key: slotKey, entry: prevSync } = findSlotForUrl(item.url, usedKeys, byUrl);
-      const orderedTitles = [];
-      for (const candidate of flatItems) {
-        if (!isHiddenCandidate(candidate) || candidate.url !== item.url) continue;
-        if (candidate.id === item.id) {
-          orderedTitles.push(cleaned);
-        } else {
-          const info = hiddenMap.get(candidate.id);
-          if (info && info.title) orderedTitles.push(info.title);
-        }
-      }
-      const compactTitles = allSame(orderedTitles) ? [orderedTitles[0]] : orderedTitles;
+    if (item.url && item.title === '' && hiddenMap.has(item.id)) {
+      const { key, entry: prevSync } = findSlotForUrl(item.url, state.usedKeys, state.byUrl);
+      hiddenMap.set(item.id, { title: cleaned, fromLegacy: false });
+      const titles = titlesToSave(state, item.url);
       // Clear legacy verification flag when this was the sole item and the user explicitly saved a name.
-      const keepLegacyFlag = !!(prevSync && prevSync.m === 1 && orderedTitles.length > 1);
-      const nextSyncEntry = makeEntryValue(item.url, compactTitles, keepLegacyFlag);
-      await sync.set({ [slotKey]: nextSyncEntry });
+      const keepLegacyFlag = !!(prevSync && prevSync.m === 1 && titles.length > 1);
+      await writeSync(state, { [key]: makeEntryValue(item.url, titles, keepLegacyFlag) });
       localTitles[item.id] = { u: item.url, t: cleaned };
       await local.set({ [LOCAL_TITLES_KEY]: localTitles });
-      usedKeys.add(slotKey);
-      byUrl.set(item.url, { key: slotKey, entry: nextSyncEntry, rawTitles: compactTitles.slice() });
       return;
     }
 
     // Visible item or missing-name item: update Chrome's bookmark/folder title directly.
     await bm.update(item.id, { title: cleaned });
-    item.title = cleaned;
-
     if (item.url && Object.prototype.hasOwnProperty.call(localTitles, item.id)) {
       delete localTitles[item.id];
       await local.set({ [LOCAL_TITLES_KEY]: localTitles });
@@ -1228,64 +1097,63 @@ function setTitle(id, title) {
   });
 }
 
-function cleanupOrphans() {
+// Deletes only what the user saw in the confirmation (keys) and what is still unused right now.
+function cleanupOrphans(keys) {
   return serialized(async () => {
-    const [{ flatItems }, all, localTitles, localFolders] = await Promise.all([
-      loadBarsWithItems(),
-      sync.get(null),
-      getLocalMap(LOCAL_TITLES_KEY),
-      getLocalMap(LOCAL_FOLDERS_KEY)
-    ]);
-    const { byUrl, usedKeys, allSyncEntries } = parseSyncMap(all);
-    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
-    const syncOrphans = findOrphanSyncEntries(flatItems, allSyncEntries, byUrl);
-    const folderOrphans = findOrphanFolderIds(flatItems, localFolders);
-    if (syncOrphans.length > 0) {
-      await sync.remove(syncOrphans.map((o) => o.key));
-    }
-    if (folderOrphans.length > 0) {
-      for (const id of folderOrphans) delete localFolders[id];
+    if (!Array.isArray(keys)) throw new Error(t('errUnknownAction'));
+    const state = await loadState();
+    const { localFolders } = state;
+    const orphanKeys = findOrphans(state).map((orphan) => orphan.key).filter((key) => keys.includes(key));
+    const folderIds = orphanKeys
+      .filter((key) => key.startsWith(FOLDER_ORPHAN_PREFIX))
+      .map((key) => key.slice(FOLDER_ORPHAN_PREFIX.length));
+    await writeSync(state, {}, orphanKeys.filter((key) => !key.startsWith(FOLDER_ORPHAN_PREFIX)));
+    if (folderIds.length > 0) {
+      for (const id of folderIds) delete localFolders[id];
       await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
     }
-    const localRemoved = await pruneStaleLocalTitles(flatItems, localTitles);
-    const visibleRemoved = syncOrphans.length + folderOrphans.length;
-    return { removed: visibleRemoved > 0 ? visibleRemoved : localRemoved };
+    await pruneStaleLocalTitles(state);
+    return { removed: orphanKeys.length };
   });
+}
+
+// ---------- backup ----------
+
+function collectFolders(roots) {
+  const folders = [];
+  const visit = (node) => {
+    if (node.url) return;
+    folders.push(node);
+    (node.children || []).forEach(visit);
+  };
+  roots.forEach((root) => (root.children || []).forEach(visit));
+  return folders;
+}
+
+// Folder IDs differ between profiles, so a folder is recognized by the bookmarks in it. Only hashes go into the
+// file, never the addresses themselves.
+function folderFingerprint(folder) {
+  const hashes = (folder.children || []).filter((node) => node.url).map((node) => urlKey(node.url).slice(ENTRY_PREFIX.length));
+  return [...new Set(hashes)];
 }
 
 function exportBackup() {
   return serialized(async () => {
-    const [{ flatItems }, all, localTitles, localFolders] = await Promise.all([
-      loadBarsWithItems(),
-      sync.get(null),
-      getLocalMap(LOCAL_TITLES_KEY),
-      getLocalMap(LOCAL_FOLDERS_KEY)
-    ]);
-    const { byUrl, usedKeys, legacy } = parseSyncMap(all);
-    await migrateBarItems(flatItems, byUrl, usedKeys, legacy);
-    await healSyncFromLocalTitles(flatItems, byUrl, usedKeys, localTitles);
-    // Include any active localTitles whose URL still isn't in byUrl (e.g. if sync quota prevented healing).
-    const extraByUrl = new Map();
-    for (const item of flatItems) {
-      if (!isHiddenCandidate(item) || byUrl.has(item.url)) continue;
-      const rec = localTitles[item.id];
-      if (!isPlainObject(rec) || rec.u !== item.url || typeof rec.t !== 'string' || rec.t === '') continue;
-      if (!extraByUrl.has(item.url)) extraByUrl.set(item.url, []);
-      extraByUrl.get(item.url).push(rec.t);
-    }
-    const entries = [
-      ...[...byUrl.values()].map(({ entry }) => ({
-        url: entry.u,
-        titles: entryTitles(entry)
-      })),
-      ...[...extraByUrl.entries()].map(([url, titles]) => ({
-        url,
-        titles: allSame(titles) ? [titles[0]] : titles
-      }))
-    ];
-    const folders = Object.entries(localFolders)
-      .filter(([id, title]) => isValidId(id) && typeof title === 'string' && title !== '')
-      .map(([id, title]) => ({ id, title }));
+    const state = await loadState();
+    const { byUrl, localFolders } = state;
+    const entries = [...byUrl.values()].map(({ entry }) => ({ url: entry.u, titles: entryTitles(entry) }));
+    // Names that only exist on this device so far, e.g. because the sync storage is full.
+    const localUrls = new Set(state.items.filter((item) => state.hiddenMap.has(item.id) && !byUrl.has(item.url)).map((item) => item.url));
+    for (const url of localUrls) entries.push({ url, titles: titlesToSave(state, url) });
+
+    const nodes = new Map(collectFolders(state.roots).map((node) => [node.id, node]));
+    const folders = Object.keys(localFolders)
+      .filter((id) => isValidId(id) && savedFolderName(localFolders, id) !== '')
+      .map((id) => ({
+        id,
+        title: localFolders[id],
+        ...(nodes.has(id) ? { content: folderFingerprint(nodes.get(id)) } : {})
+      }));
     return {
       format: BACKUP_FORMAT,
       version: BACKUP_VERSION,
@@ -1296,104 +1164,108 @@ function exportBackup() {
   });
 }
 
+// The folder a saved name belongs to, or null if that is not certain.
+function findFolderForBackup(raw, namelessFolders) {
+  if (!Array.isArray(raw.content)) return null; // backups up to version 2 only know the ID
+  const content = new Set(raw.content);
+  if (content.size === 0) {
+    return namelessFolders.find((folder) => folder.id === raw.id && folderFingerprint(folder).length === 0) || null;
+  }
+  const matches = namelessFolders
+    .map((folder) => {
+      const current = folderFingerprint(folder);
+      const shared = current.filter((hash) => content.has(hash)).length;
+      return { folder, score: shared / (current.length + content.size - shared) };
+    })
+    .filter((match) => match.score >= 0.5);
+  const best = Math.max(...matches.map((match) => match.score));
+  const top = matches.filter((match) => match.score === best);
+  const chosen = top.find((match) => match.folder.id === raw.id) || (top.length === 1 ? top[0] : null);
+  return chosen && chosen.folder;
+}
+
+// Import only writes to the storage of this extension. It never creates or opens bookmarks, so every address that
+// can be hidden is accepted, also javascript: and chrome-extension: ones.
 function importBackup(payload) {
   return serialized(async () => {
-    if (!isPlainObject(payload) || payload.format !== BACKUP_FORMAT) {
-      throw new Error(t('errInvalidBackup'));
-    }
-    if (!Array.isArray(payload.entries) || payload.entries.length > SYNC_MAX_ITEMS) {
+    if (!isPlainObject(payload) || payload.format !== BACKUP_FORMAT) throw new Error(t('errInvalidBackup'));
+    const rawFolders = payload.folders === undefined ? [] : payload.folders;
+    if (!Array.isArray(payload.entries) || !Array.isArray(rawFolders) ||
+      payload.entries.length + rawFolders.length > MAX_BACKUP_ENTRIES) {
       throw new Error(t('errInvalidBackupEntries'));
     }
-    const [all, localFolders, initialBytes] = await Promise.all([
-      sync.get(null),
-      getLocalMap(LOCAL_FOLDERS_KEY),
-      sync.bytesInUse(null).catch(() => 0)
-    ]);
-    const { byUrl, usedKeys } = parseSyncMap(all);
-    let totalSyncItems = Object.keys(all).length;
-    let estimatedBytes = initialBytes;
-    let quotaHit = false;
-    let imported = 0;
-    let skipped = 0;
-    let invalid = 0;
-    const toWrite = {};
+    const state = await loadState();
+    const { byUrl, localFolders } = state;
+    const usedKeys = new Set(state.usedKeys);
+    const result = { imported: 0, skipped: 0, rejected: [] };
+    const reject = (name, reason) => result.rejected.push({ name: String(name || ''), reason });
+    let itemCount = Object.keys(state.all).length;
+    let byteCount = await sync.bytesInUse(null).catch(() => 0);
+    const set = {};
+    const seenUrls = new Set();
 
     for (const raw of payload.entries) {
-      if (!isPlainObject(raw) || !isAllowedBackupUrl(raw.url)) {
-        invalid++;
+      if (!isPlainObject(raw)) {
+        reject('', 'invalid');
         continue;
       }
-      const rawTitles = Array.isArray(raw.titles) ? raw.titles : (typeof raw.title === 'string' ? [raw.title] : []);
-      const trimmedTitles = rawTitles
-        .filter((v) => typeof v === 'string')
-        .map((v) => v.trim())
-        .filter((v) => v !== '' && v.length <= MAX_BACKUP_TITLE_LEN);
-      if (trimmedTitles.length > MAX_TITLES_PER_URL) {
-        invalid += trimmedTitles.length - MAX_TITLES_PER_URL;
-      }
-      const cleanTitles = trimmedTitles.slice(0, MAX_TITLES_PER_URL);
-      if (cleanTitles.length === 0) {
-        invalid++;
+      const titles = (Array.isArray(raw.titles) ? raw.titles : [raw.title]).filter((v) => typeof v === 'string' && v !== '');
+      const name = titles.join(', ') || raw.url;
+      if (titles.length === 0 || !isParsableUrl(raw.url)) {
+        reject(name, 'invalid');
         continue;
       }
-      if (byUrl.has(raw.url)) {
-        skipped++;
+      if (byUrl.has(raw.url) || seenUrls.has(raw.url)) {
+        result.skipped++;
         continue;
       }
-      const { key } = findSlotForUrl(raw.url, usedKeys, byUrl);
-      const compact = allSame(cleanTitles) ? [cleanTitles[0]] : cleanTitles;
-      const value = makeEntryValue(raw.url, compact, false);
-      const itemBytes = entryByteSize(key, value);
-      if (itemBytes > SYNC_MAX_ITEM_BYTES) {
-        invalid++;
+      let key;
+      try {
+        ({ key } = findSlotForUrl(raw.url, usedKeys, byUrl));
+      } catch (_) {
+        reject(name, 'quota');
         continue;
       }
-      if (totalSyncItems >= SYNC_MAX_ITEMS || estimatedBytes + itemBytes > SYNC_QUOTA_BYTES) {
-        quotaHit = true;
-        break;
+      const value = makeEntryValue(raw.url, titles, false);
+      const bytes = entryByteSize(key, value);
+      if (bytes > SYNC_MAX_ITEM_BYTES) {
+        reject(name, 'tooLarge');
+        continue;
       }
-      toWrite[key] = value;
+      if (itemCount >= SYNC_MAX_ITEMS || byteCount + bytes > SYNC_QUOTA_BYTES) {
+        reject(name, 'quota');
+        continue;
+      }
+      set[key] = value;
       usedKeys.add(key);
-      byUrl.set(raw.url, { key, entry: value, rawTitles: compact.slice() });
-      totalSyncItems++;
-      estimatedBytes += itemBytes;
-      imported++;
+      seenUrls.add(raw.url);
+      itemCount++;
+      byteCount += bytes;
+      result.imported++;
     }
+    await writeSync(state, set);
 
-    if (Object.keys(toWrite).length > 0) await sync.set(toWrite);
-
-    if (payload.folders !== undefined) {
-      if (!Array.isArray(payload.folders) || payload.folders.length > SYNC_MAX_ITEMS) {
-        invalid++;
+    const allFolders = collectFolders(state.roots);
+    const nameless = allFolders.filter(isHiddenFolderCandidate);
+    let foldersChanged = false;
+    for (const raw of rawFolders) {
+      if (!isPlainObject(raw) || typeof raw.title !== 'string' || raw.title === '') {
+        reject(isPlainObject(raw) ? raw.title : '', 'invalid');
+        continue;
+      }
+      const folder = findFolderForBackup(raw, nameless);
+      if (folder && savedFolderName(localFolders, folder.id) === '') {
+        localFolders[folder.id] = raw.title;
+        foldersChanged = true;
+        result.imported++;
+      } else if (folder || allFolders.some((node) => (node.title || savedFolderName(localFolders, node.id)) === raw.title)) {
+        result.skipped++;
       } else {
-        let foldersChanged = false;
-        for (const f of payload.folders) {
-          if (!isPlainObject(f) || !isValidId(f.id) || typeof f.title !== 'string') {
-            invalid++;
-            continue;
-          }
-          const cleaned = f.title.trim();
-          if (cleaned === '' || cleaned.length > MAX_BACKUP_TITLE_LEN) {
-            invalid++;
-            continue;
-          }
-          if (Object.prototype.hasOwnProperty.call(localFolders, f.id)) {
-            skipped++;
-            continue;
-          }
-          localFolders[f.id] = cleaned;
-          foldersChanged = true;
-          imported++;
-        }
-        if (foldersChanged) await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
+        reject(raw.title, 'folderNotFound');
       }
     }
-
-    if (quotaHit) {
-      throw new Error(t('errSyncQuotaExceeded'));
-    }
-
-    return { imported, skipped, invalid };
+    if (foldersChanged) await local.set({ [LOCAL_FOLDERS_KEY]: localFolders });
+    return result;
   });
 }
 
@@ -1432,22 +1304,26 @@ async function handle(message) {
       return showText(message.bookmarkId);
     case 'hideAllText':
       return hideAllText();
+    case 'hideManyText':
+      return hideManyText(message.bookmarkIds);
     case 'showAllText':
       return showAllText();
     case 'showManyText':
       return showManyText(message.bookmarkIds);
     case 'addSeparator':
-      return addSeparator(message.afterIndex, message.separatorType, message.barId);
+      return message.atEnd === true
+        ? addSeparatorAtEnd(message.separatorType, message.barId)
+        : addSeparator(message.separatorType, message.barId, message.afterId);
     case 'removeSeparator':
       return removeSeparator(message.bookmarkId);
     case 'moveBookmark':
-      return moveBookmark(message.bookmarkId, message.targetIndex);
+      return moveBookmark(message.bookmarkId, message.afterId);
     case 'repairSeparators':
       return repairSeparators();
     case 'setTitle':
       return setTitle(message.bookmarkId, message.title);
     case 'cleanupOrphans':
-      return cleanupOrphans();
+      return cleanupOrphans(message.keys);
     case 'exportBackup':
       return exportBackup();
     case 'importBackup':
