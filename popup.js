@@ -1,5 +1,4 @@
 // Bookmark Bar Manager - Popup Script
-// Author: Eugen Rieker
 // Version: 1.2.0
 
 let statusTimer = null;

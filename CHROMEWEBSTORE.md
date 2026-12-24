@@ -123,7 +123,7 @@ No `host_permissions`, `tabs`, `<all_urls>`, or content scripts are requested.
 ## Developer Info
 
 **Publisher Name** [REQUIRED]
-Eugen Rieker
+`[PUBLISHER-DISPLAY-NAME]` (project or product name, no personal name)
 
 **Contact Email** [REQUIRED]
 `[YOUR-EMAIL@DOMAIN.DE]` (replace with your monitored Google Developer account email)

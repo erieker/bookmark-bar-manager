@@ -1,5 +1,4 @@
 // Bookmark Bar Manager - Background Service Worker
-// Author: Eugen Rieker
 // Version: 1.2.0
 //
 // Storage (chrome.storage.sync):
