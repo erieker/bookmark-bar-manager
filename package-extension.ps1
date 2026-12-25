@@ -23,9 +23,7 @@ $includeFiles = @(
   'options.html',
   'options.js',
   'popup.html',
-  'popup.js',
-  'separator.html',
-  'separator-close.js'
+  'popup.js'
 )
 
 $staging = Join-Path ([System.IO.Path]::GetTempPath()) ("bbm-pkg-" + [guid]::NewGuid().ToString('N'))

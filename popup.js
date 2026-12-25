@@ -1,5 +1,5 @@
 // Bookmark Bar Manager - Popup Script
-// Version: 1.2.1
+// Version: 1.2.2
 
 let statusTimer = null;
 let busy = false;
@@ -44,8 +44,7 @@ function showStatus(msg, isError, undo) {
 function sendMsg(payload) {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage(payload, (response) => {
-      if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
-      else if (!response) reject(new Error(t('statusNoResponse')));
+      if (chrome.runtime.lastError || !response) reject(new Error(t('statusNoResponse')));
       else if (!response.success) reject(new Error(response.error || t('statusUnknownError')));
       else resolve(response.data);
     });
@@ -148,7 +147,7 @@ async function runNameAction(action) {
 async function restoreAll() {
   await runNameAction(async () => {
     const res = await sendMsg({ action: 'showAllText' });
-    const msg = t('statusShowAllDone', res.restored) + (res.failed ? t('statusFailedSuffix', res.failed) : '');
+    const msg = t('statusShowAllDone', res.restored) + (res.failed ? (res.reason ? t('statusFailedReason', res.failed, res.reason) : t('statusFailedSuffix', res.failed)) : '');
     const undo = res.restoredIds.length > 0 ? () => hideAgain(res.restoredIds) : null;
     return () => showStatus(msg, res.failed > 0 && res.restored === 0, undo);
   });

@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..');
 const EXTENSION_ID = 'a'.repeat(32);
 const BASE_URL = `chrome-extension://${EXTENSION_ID}/`;
 const SYNC_ITEM_BYTES = 8192;
+const SYNC_WRITES_PER_MINUTE = 120;
 
 const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
@@ -20,7 +21,7 @@ function makeEvent() {
   };
 }
 
-function createExtension({ sync = {}, local = {}, online = true, legacyTree = false, syncMaxItems = 512 } = {}) {
+function createExtension({ sync = {}, local = {}, online = true, legacyTree = false, syncMaxItems = 512, syncing = true, localBar = false } = {}) {
   let lastError = null;
   const reply = (callback, result, error) => {
     setImmediate(() => {
@@ -38,10 +39,13 @@ function createExtension({ sync = {}, local = {}, online = true, legacyTree = fa
   let nextId = 10;
   const nodes = new Map();
   const add = (node) => { nodes.set(node.id, node); return node; };
-  add({ id: '0', title: '', children: ['1', '2'] });
-  add({ id: '1', parentId: '0', title: 'Bookmarks bar', children: [], ...(legacyTree ? {} : { folderType: 'bookmarks-bar', syncing: false }) });
-  add({ id: '2', parentId: '0', title: 'Other bookmarks', children: [], ...(legacyTree ? {} : { folderType: 'other', syncing: false }) });
+  add({ id: '0', title: '', children: localBar ? ['1', '3', '2'] : ['1', '2'] });
+  add({ id: '1', parentId: '0', title: 'Bookmarks bar', children: [], ...(legacyTree ? {} : { folderType: 'bookmarks-bar', syncing }) });
+  if (localBar) add({ id: '3', parentId: '0', title: 'Bookmarks bar', children: [], folderType: 'bookmarks-bar', syncing: false });
+  add({ id: '2', parentId: '0', title: 'Other bookmarks', children: [], ...(legacyTree ? {} : { folderType: 'other', syncing }) });
 
+  // Chrome reports for every node whether its tree is synced.
+  const syncingOf = (n) => (n.syncing === undefined && nodes.has(n.parentId) ? syncingOf(nodes.get(n.parentId)) : n.syncing);
   const view = (id, deep) => {
     const n = nodes.get(id);
     const out = { id: n.id, title: n.title };
@@ -51,7 +55,7 @@ function createExtension({ sync = {}, local = {}, online = true, legacyTree = fa
     }
     if (n.url) out.url = n.url;
     if (n.folderType) out.folderType = n.folderType;
-    if (n.syncing !== undefined) out.syncing = n.syncing;
+    if (syncingOf(n) !== undefined) out.syncing = syncingOf(n);
     if (deep && n.children) out.children = n.children.map((c) => view(c, true));
     return out;
   };
@@ -100,10 +104,11 @@ function createExtension({ sync = {}, local = {}, online = true, legacyTree = fa
     set: callbackApi((items) => {
       writes[name]++;
       if (name === 'sync') {
+        if (writes.sync > SYNC_WRITES_PER_MINUTE) throw new Error('This request exceeds the MAX_WRITE_OPERATIONS_PER_MINUTE quota.');
         for (const [k, v] of Object.entries(items)) {
-          if (Buffer.byteLength(k + JSON.stringify(v)) > SYNC_ITEM_BYTES) throw new Error('QUOTA_BYTES_PER_ITEM quota exceeded');
+          if (Buffer.byteLength(k + JSON.stringify(v)) > SYNC_ITEM_BYTES) throw new Error('Resource::kQuotaBytesPerItem quota exceeded');
         }
-        if (Object.keys({ ...stores.sync, ...items }).length > syncMaxItems) throw new Error('MAX_ITEMS quota exceeded');
+        if (Object.keys({ ...stores.sync, ...items }).length > syncMaxItems) throw new Error('Resource::kMaxItems quota exceeded');
       }
       Object.assign(stores[name], clone(items));
     }),
@@ -175,6 +180,7 @@ function createExtension({ sync = {}, local = {}, online = true, legacyTree = fa
     stores,
     sendRaw,
     send,
+    fail: (callback, message) => reply(callback, undefined, message),
     list: () => send({ action: 'getBookmarks' }),
     // The user acting directly in Chrome, outside the extension.
     user: bookmarkOps,

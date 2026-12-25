@@ -1,5 +1,5 @@
 // Bookmark Bar Manager - Options & Side Panel Script
-// Version: 1.2.1
+// Version: 1.2.2
 
 let barGroups = [];
 let outsideItems = [];
@@ -110,8 +110,7 @@ function announce(msg, isError = false) {
 function sendMsg(payload) {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage(payload, (response) => {
-      if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
-      else if (!response) reject(new Error(t('statusNoResponse')));
+      if (chrome.runtime.lastError || !response) reject(new Error(t('statusNoResponse')));
       else if (!response.success) reject(new Error(response.error || t('statusUnknownError')));
       else resolve(response.data);
     });
@@ -239,9 +238,9 @@ function makeCard(headerText, badgeText, isLocalBadge, bodyNodes) {
 
   const header = document.createElement('div');
   header.className = 'card-header';
-  const titleSpan = document.createElement('span');
-  titleSpan.textContent = headerText;
-  header.appendChild(titleSpan);
+  const heading = document.createElement('h2');
+  heading.textContent = headerText;
+  header.appendChild(heading);
 
   if (badgeText) {
     const badge = document.createElement('span');
@@ -694,7 +693,7 @@ function renderPreview() {
   const card = document.createElement('div');
   card.className = 'preview-card';
 
-  const header = document.createElement('div');
+  const header = document.createElement('h2');
   header.className = 'preview-header';
   header.textContent = t('previewTitle');
   card.appendChild(header);
@@ -931,7 +930,6 @@ function openInlineNameEditor(actionsEl, { id, host, initial, wasHidden, url }) 
   input.setAttribute('aria-label', t('inlineNameAria', host || t('namePlaceholder')));
   input.value = initial || '';
   input.required = true;
-  input.maxLength = 300;
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -1262,8 +1260,8 @@ async function handleImportFile(file) {
         infoOnly: true
       });
     }
-  } catch (err) {
-    showStatus(t('statusErrorPrefix', t('statusBackupReadError', err.message)), true);
+  } catch (_) {
+    showStatus(t('statusErrorPrefix', t('errInvalidBackup')), true);
   }
 }
 
@@ -1340,7 +1338,12 @@ function handleClick(e) {
 }
 
 function restoredText(res) {
-  return t('statusShowAllDone', res.restored) + (res.failed ? t('statusFailedSuffix', res.failed) : '');
+  return t('statusShowAllDone', res.restored) + failedText(res);
+}
+
+function failedText({ failed, reason }) {
+  if (!failed) return '';
+  return reason ? t('statusFailedReason', failed, reason) : t('statusFailedSuffix', failed);
 }
 
 async function cleanUp() {
@@ -1504,7 +1507,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!ok) return;
     runAction(async () => {
       const res = await sendMsg({ action: 'hideAllText' });
-      const msg = t('statusHideAllDone', res.hidden) + (res.failed ? t('statusFailedSuffix', res.failed) : '');
+      const msg = t('statusHideAllDone', res.hidden) + failedText(res);
       const ids = Array.isArray(res.hiddenIds) ? res.hiddenIds : [];
       showStatus(msg, {
         isError: res.failed > 0 && res.hidden === 0,

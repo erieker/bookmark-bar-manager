@@ -53,3 +53,16 @@ test('the privacy texts name the page load at GitHub in both languages', () => {
     assert.doesNotMatch(text, /never connects to developer or third-party/, file);
   }
 });
+
+test('the English texts do not use German button names', () => {
+  const english = [read('PRIVACY.md').split('## English')[1], read('docs/privacy.html').split('<section lang="en">')[1], read('CHROMEWEBSTORE.md')];
+  for (const text of english) assert.doesNotMatch(text, /Alle einblenden|Aufräumen/);
+});
+
+test('the package contains every file the extension needs, and nothing that is missing', () => {
+  const list = read('package-extension.ps1').match(/\$includeFiles = @\(([^)]*)\)/)[1].match(/[\w-]+\.\w+/g);
+  const needed = ['manifest.json', manifest.background.service_worker, manifest.action.default_popup, manifest.options_ui.page];
+  for (const page of ['popup.html', 'options.html']) needed.push(...[...read(page).matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]));
+  assert.deepEqual(list.slice().sort(), needed.sort());
+  for (const file of list) assert.ok(fs.existsSync(path.join(ROOT, file)), file);
+});

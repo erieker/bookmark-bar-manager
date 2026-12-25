@@ -2,11 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
   <title></title>
   <link rel="icon" type="image/png" sizes="16x16" href="./bar-16.png">
   <link rel="icon" type="image/png" sizes="32x32" href="./bar-32.png">
   <link rel="shortcut icon" type="image/png" href="./bar-16.png">
-  <style>html,body{margin:0;padding:0;background:transparent;}</style>
+  <style>
+    html, body { margin: 0; padding: 0; background: transparent; }
+    /* Only visible if the page could not close itself. */
+    p { margin: 40px 20px; font: 16px/1.5 sans-serif; text-align: center; opacity: 0; animation: show 0s 2s forwards; }
+    @keyframes show { to { opacity: 1; } }
+  </style>
   <script>
     window.addEventListener('load', () => {
       if (window.history.length > 1) {
@@ -19,5 +26,8 @@
     }, { once: true });
   </script>
 </head>
-<body></body>
+<body>
+  <p>This is a separator in your bookmarks bar. You can close this tab.</p>
+  <p lang="de">Das ist ein Trenner in deiner Lesezeichenleiste. Du kannst diesen Tab schließen.</p>
+</body>
 </html>
