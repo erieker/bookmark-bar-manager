@@ -1,5 +1,5 @@
 // Bookmark Bar Manager - Popup Script
-// Version: 1.2.2
+// Version: 1.2.3
 
 let statusTimer = null;
 let busy = false;

@@ -32,9 +32,9 @@ FEATURES
 
 HOW TO USE
 1. Click the Bookmark Bar Manager icon in the toolbar to quickly add a separator at the end, restore all hidden names, or open Settings.
-2. In Settings, toggle any bookmark switch off to hide its text while backing up the original name, or toggle it back on to restore it.
+2. In Settings, toggle any bookmark switch off to hide its name while saving the original, or toggle it back on to restore it.
 3. Use the drag handle (⋮⋮) or press Space and arrow keys to reorder items directly inside your bar.
-4. Before uninstalling the extension, click "Show all" or export a JSON backup so you keep all original bookmark names.
+4. Before uninstalling the extension, click "Show all names" or export a JSON backup so you keep all original bookmark names.
 
 PRIVACY
 Bookmark Bar Manager has no ads, no analytics, no tracking, and no server of its own. Original bookmark names and their web addresses are saved in your Chrome browser and synced across your own devices through your Google account's Chrome Sync. Names from a local, unsynced bookmarks bar stay on your device. The developer receives none of your data. Separators are bookmarks to small static pages on GitHub Pages. These pages load once in a background tab when you first insert or repair a separator type, and whenever you click a separator. GitHub then receives your IP address and common browser data, as with any page view, but no bookmark names or addresses.
@@ -47,6 +47,8 @@ PERMISSIONS
 
 SUPPORT
 Questions, bugs, or feedback? Open an issue at https://github.com/erieker/bookmark-bar-manager/issues.
+
+Version 1.2.3: Clearer texts in English and German: one word per thing, buttons that say what they do, and error messages with a next step.
 
 Version 1.2.2: Names from a local bookmarks bar now stay on your device. "Hide all" fills Chrome Sync up to its limit and says why the rest stays visible. Clearer error messages, headings and page areas for screen readers.
 
@@ -142,6 +144,7 @@ No `host_permissions`, `tabs`, `<all_urls>`, or content scripts are requested.
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 1.2.3 | 2026-12-25 | Clearer texts in both languages: distinct filter and button names, "name" and "hidden" throughout, singular and plural, no jargon, storage meter in percent of the limit that is reached first. | Draft |
 | 1.2.2 | 2026-12-25 | Names of local-only bookmarks are saved on this device only; "Hide all" counts the Chrome Sync quota beforehand and names the reason for the rest; translated Chrome errors; no length limit for names; landmarks and headings; old separator page removed from the package; license and automatic tests. | Draft |
 | 1.2.1 | 2026-12-24 | Names survive moving out of the bar, edited addresses, and new local IDs; complete backup restore with a list of rejected entries; privacy texts name the page load at GitHub Pages; new default shortcut Alt+Shift+L; undo for "Show all" and uninstall warning in the popup; keyboard, screen reader, contrast, target size, and side panel fixes; tests. | Draft |
 | 1.2.0 | 2026-12-23 | Store-ready release: live bar preview, inline rename with domain suggestions, dot & wide space separators, undo toasts, duplicate badges, folder hiding, side panel, opt-in keyboard shortcuts, EN/DE i18n, JSON backup export/import, bulk hide/show with confirmations, search & filter, drag-and-drop/keyboard reordering, light/dark mode, orphaned backup cleanup, outdated separator repair, and review/a11y fixes. | Draft |
@@ -154,7 +157,7 @@ No `host_permissions`, `tabs`, `<all_urls>`, or content scripts are requested.
 ### Known Issues / Limitations
 - **Page load at GitHub Pages:** Inserting or repairing the first separator of each type opens its page once in an inactive tab so Chrome caches the favicon. The tab closes itself. This is the only page load the extension triggers.
 - **Separator hosting on GitHub Pages:** Separators point to `bar.html`, `dot.html`, `gap.html`, and `wide.html` at `https://erieker.github.io/bookmark-bar-manager/` (static, cookie-free, no tracking, hosted in `docs/` of the public repo). This prevents Chromium from rendering the extension manifest icon next to separators and ensures separators never break after reinstalls or Store ID changes.
-- **Uninstalling deletes Chrome Sync data for the extension:** Users are warned directly in the settings page and given both a one-click "Show all" restore action and JSON backup export/import.
+- **Uninstalling deletes Chrome Sync data for the extension:** Users are warned directly in the settings page and given both a one-click "Show all names" button and JSON backup export/import.
 - **Localized UI:** Shipped in English (`default_locale: "en"`) and German via `_locales/`.
 - **Packaging:** Use `package-extension.ps1` so `CHROMEWEBSTORE.md`, `PRIVACY.md`, `LICENSE`, `tests/`, `.github/`, `package-extension.ps1`, and `dist/` are excluded from the upload ZIP.
 
