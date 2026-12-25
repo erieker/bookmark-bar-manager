@@ -1,5 +1,5 @@
 // Bookmark Bar Manager - Background Service Worker
-// Version: 1.2.2
+// Version: 1.2.3
 //
 // Storage (chrome.storage.sync), only for bookmarks that Chrome syncs as well:
 //   bbm_t_<hash>[_<n>]  { u: <bookmark url>, t: <first original title>, a?: [<titles>], m?: 1 }
@@ -1129,9 +1129,9 @@ function repairSeparators() {
 
 function setTitle(id, title) {
   return serialized(async () => {
-    if (typeof title !== 'string') throw new Error(t('errInvalidName'));
+    if (typeof title !== 'string') throw new Error(t('statusNameEmpty'));
     const cleaned = title.trim();
-    if (cleaned === '') throw new Error(t('errInvalidName'));
+    if (cleaned === '') throw new Error(t('statusNameEmpty'));
     const state = await loadState();
     const { localTitles, localFolders, hiddenMap } = state;
     const item = requireBarItem(state, id);

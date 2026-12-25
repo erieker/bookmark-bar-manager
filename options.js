@@ -1,5 +1,5 @@
 // Bookmark Bar Manager - Options & Side Panel Script
-// Version: 1.2.2
+// Version: 1.2.3
 
 let barGroups = [];
 let outsideItems = [];
@@ -365,9 +365,12 @@ function updateStorageMeta() {
     if (fillEl) fillEl.style.width = '0%';
     return;
   }
-  const pct = Math.min(100, Math.round((storageInfo.bytesUsed / Math.max(1, storageInfo.bytesQuota)) * 100));
-  if (fillEl) fillEl.style.width = `${Math.max(storageInfo.bytesUsed > 0 ? 4 : 0, pct)}%`;
-  metaEl.textContent = `${formatBytes(storageInfo.bytesUsed)} / ${formatBytes(storageInfo.bytesQuota)} · ${storageInfo.itemsUsed}/${storageInfo.itemsQuota}`;
+  // Whichever limit is reached first counts.
+  const { bytesUsed, bytesQuota, itemsUsed, itemsQuota } = storageInfo;
+  const pct = Math.min(100, Math.ceil(Math.max(bytesUsed / bytesQuota, itemsUsed / itemsQuota) * 100));
+  if (fillEl) fillEl.style.width = `${pct > 0 ? Math.max(4, pct) : 0}%`;
+  metaEl.textContent = t('storageUsed', pct);
+  metaEl.title = t('storageDetails', itemsUsed, itemsQuota, formatBytes(bytesUsed), formatBytes(bytesQuota));
 }
 
 async function loadBookmarks({ silent = false } = {}) {
@@ -557,7 +560,8 @@ function makeBookmarkRow(bm, barId, index, canDrag) {
   const nameEl = document.createElement('span');
   nameEl.className = 'bookmark-name' + ((bm.isHidden || bm.isMissingName) ? ' hidden-label' : '');
   nameEl.title = displayName;
-  nameEl.textContent = (bm.isHidden ? t('hiddenPrefix') : '') + displayName;
+  // The name comes first, so that it stays readable in the narrow side panel.
+  nameEl.textContent = displayName + (bm.isHidden ? t('hiddenSuffix') : '');
   textWrap.appendChild(nameEl);
 
   const metaParts = [];
@@ -825,13 +829,13 @@ function drawBars() {
     0
   );
   if (outdatedCount > 0) {
-    topNodes.push(makeBanner(t('outdatedBanner', outdatedCount), 'btn-repair', t('repairAllBtn'), 'repairSeparators'));
+    topNodes.push(makeBanner(outdatedCount === 1 ? t('outdatedBannerOne') : t('outdatedBannerMany', outdatedCount), 'btn-repair', t('repairAllBtn'), 'repairSeparators'));
   }
   if (outsideItems.length > 0) {
     topNodes.push(makeBanner(outsideText(), 'btn-neutral', t('outsideShowBtn'), 'showOutside'));
   }
   if (orphans.length > 0) {
-    topNodes.push(makeBanner(t('orphanBanner', orphans.length), 'btn-neutral', t('cleanupBtn'), 'cleanupOrphans'));
+    topNodes.push(makeBanner(orphans.length === 1 ? t('orphanBannerOne') : t('orphanBannerMany', orphans.length), 'btn-neutral', t('cleanupBtn'), 'cleanupOrphans'));
   }
 
   const cards = barGroups.map((bar) => {
@@ -1220,7 +1224,7 @@ async function handleExport() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     const total = data.entries.length + (Array.isArray(data.folders) ? data.folders.length : 0);
-    showStatus(t('statusBackupExported', total));
+    showStatus(total === 1 ? t('statusBackupExportedOne') : t('statusBackupExportedMany', total));
   } catch (err) {
     showStatus(t('statusErrorPrefix', err.message), true);
   }

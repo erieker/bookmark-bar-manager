@@ -74,14 +74,14 @@
     <p><strong>Bookmark Bar Manager</strong> hilft dir, die Namen einzelner Lesezeichen in deiner Chrome-Lesezeichenleiste auszublenden, visuelle Trenner einzufügen und deine Leiste zu ordnen. Der Entwickler betreibt <strong>keinen eigenen Server</strong> und erhebt <strong>keine Nutzungsstatistiken, Werbe- oder Tracking-Daten</strong>.</p>
 
     <h3>Welche Daten verarbeitet werden</h3>
-    <p>Nur wenn du den Text eines Lesezeichens ausblendest, speichert die Erweiterung:</p>
+    <p>Nur wenn du den Namen eines Lesezeichens ausblendest, speichert die Erweiterung:</p>
     <ul>
       <li>die <strong>URL (Adresse)</strong> dieses Lesezeichens und</li>
       <li>den <strong>ursprünglichen Namen (Titel)</strong> dieses Lesezeichens.</li>
     </ul>
     <p>Zusätzlich werden gespeichert:</p>
     <ul>
-      <li><strong>versteckte Ordnernamen</strong> lokal auf diesem Gerät (da Ordner keine URL für den geräteübergreifenden Abgleich haben),</li>
+      <li><strong>ausgeblendete Ordnernamen</strong> lokal auf diesem Gerät (da Ordner keine URL für den geräteübergreifenden Abgleich haben),</li>
       <li>eine <strong>Zuordnung pro Lesezeichen-ID</strong> mit Name und Adresse lokal auf diesem Gerät (um doppelte URLs mit verschiedenen Namen auseinanderzuhalten und Namen aus einer lokalen Leiste zu sichern),</li>
       <li><strong>Statuswerte</strong>, ob die jeweiligen Trenner-Favicons (<code>bar</code>, <code>dot</code>, <code>gap</code>, <code>wide</code>) bereits einmal geladen wurden,</li>
       <li>ein <strong>Merker</strong>, dass du den Hinweis auf der Einstellungsseite geschlossen hast, lokal auf diesem Gerät, sowie</li>
@@ -91,7 +91,7 @@
     <h3>Wie Daten gespeichert und übertragen werden</h3>
     <ul>
       <li><strong>Chrome Sync (<code>chrome.storage.sync</code>):</strong> URL und ursprünglicher Titel ausgeblendeter Lesezeichen sowie die optionale Tastenkürzel-Einstellung werden über deinen Browser im Google-Konto-Sync gespeichert und zwischen deinen eigenen angemeldeten Chrome-Geräten synchronisiert. Die Übertragung erfolgt ausschließlich über Googles Chrome-Sync-Infrastruktur. Ab Chrome 134 gilt das nur für Lesezeichen, die Chrome selbst synchronisiert. Namen und Adressen aus einer lokalen Leiste bleiben auf deinem Gerät. Hat eine Version bis 1.2.1 solche Namen schon in Chrome Sync gesichert, bleiben sie dort, bis du sie wieder einblendest oder umbenennst.</li>
-      <li><strong>Lokaler Speicher (<code>chrome.storage.local</code>):</strong> Versteckte Ordnernamen, die gerätespezifische ID-Zuordnung und Cache-Flags bleiben ausschließlich lokal auf deinem Gerät.</li>
+      <li><strong>Lokaler Speicher (<code>chrome.storage.local</code>):</strong> Ausgeblendete Ordnernamen, die gerätespezifische ID-Zuordnung und Cache-Flags bleiben ausschließlich lokal auf deinem Gerät.</li>
       <li><strong>Favicons (<code>favicon</code>-Berechtigung):</strong> Website-Symbole werden ausschließlich innerhalb der Einstellungsseite aus dem lokalen Favicon-Cache von Chrome geladen. Dafür wird keine Verbindung zu den Webseiten aufgebaut.</li>
       <li><strong>Statische Trenner-Seiten:</strong> Neue Trenner verweisen auf die statischen, trackingfreien HTML-Seiten <code>bar.html</code>, <code>dot.html</code>, <code>gap.html</code> und <code>wide.html</code> auf GitHub Pages, damit Chrome die passenden Trenner-Favicons ohne Erweiterungs-Icon anzeigt. Diese Seiten setzen keine Cookies und laden keine externen Ressourcen, der Entwickler erhält keine Daten.</li>
       <li><strong>Aufruf der Trenner-Seiten bei GitHub:</strong> Damit Chrome das passende Symbol kennt, öffnet die Erweiterung beim ersten Einfügen oder Reparieren jeder Trennerart einmal kurz die zugehörige Seite in einem Hintergrund-Tab. Auch ein Klick auf einen Trenner in der Leiste lädt diese Seite. Dabei erhält GitHub als Betreiber von GitHub Pages wie bei jedem Seitenaufruf deine IP-Adresse und übliche Browserdaten (zum Beispiel Browser und Betriebssystem). Namen oder Adressen deiner Lesezeichen werden dabei nicht übertragen. Es gilt die <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">Datenschutzerklärung von GitHub</a>.</li>
@@ -103,10 +103,10 @@
 
     <h3>Speicherdauer und deine Kontrollmöglichkeiten</h3>
     <ul>
-      <li>Einzelne oder alle ausgeblendeten Namen können jederzeit wiederhergestellt werden (Schalter aktivieren oder <em>„Alle einblenden“</em>). Dabei werden die zugehörigen Sicherungen automatisch entfernt.</li>
+      <li>Einzelne oder alle ausgeblendeten Namen können jederzeit wiederhergestellt werden (Schalter aktivieren oder <em>„Alle Namen einblenden“</em>). Dabei werden die zugehörigen Sicherungen automatisch entfernt.</li>
       <li>Verschiebst du ein ausgeblendetes Lesezeichen aus der Leiste oder änderst seine Adresse, bleibt der Name gesichert.</li>
       <li>Verwaiste Sicherungen gelöschter Lesezeichen lassen sich über <em>„Aufräumen“</em> löschen. Vorher siehst du, welche Namen gelöscht werden.</li>
-      <li>Über <em>„Backup“</em> und <em>„Import“</em> lassen sich Sicherungen lokal als JSON-Datei sichern oder wiederherstellen. Die Datei enthält Namen und Adressen, bei Ordnern den Namen und Prüfsummen des Inhalts. Sie wird nirgendwohin übertragen.</li>
+      <li>Über <em>„Backup exportieren“</em> und <em>„Backup importieren“</em> lassen sich Sicherungen lokal als JSON-Datei sichern oder wiederherstellen. Die Datei enthält Namen und Adressen, bei Ordnern den Namen und Prüfsummen des Inhalts. Sie wird nirgendwohin übertragen.</li>
       <li>Beim Deinstallieren der Erweiterung löscht Chrome die gespeicherten Daten der Erweiterung automatisch.</li>
     </ul>
 
@@ -149,10 +149,10 @@
 
     <h3>Data Retention and User Controls</h3>
     <ul>
-      <li>Restore individual bookmark names with their toggle, or click <em>“Show all”</em> to restore everything and delete the corresponding backups.</li>
+      <li>Restore individual bookmark names with their toggle, or click <em>“Show all names”</em> to restore everything and delete the corresponding backups.</li>
       <li>If you move a hidden bookmark out of the bar or edit its address, its name stays saved.</li>
       <li>Remove unused entries for deleted bookmarks via <em>“Clean up”</em>. You see which names will be deleted first.</li>
-      <li>Export or import a local JSON backup of saved names at any time. The file contains names and addresses, and for folders the name and checksums of the contents. It is not transmitted anywhere.</li>
+      <li>With <em>“Export backup”</em> and <em>“Import backup”</em> you can save your saved names to a local JSON file or load them again at any time. The file contains names and addresses, and for folders the name and checksums of the contents. It is not transmitted anywhere.</li>
       <li>Uninstalling the extension removes all extension storage automatically.</li>
     </ul>
 
