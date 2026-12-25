@@ -1,6 +1,6 @@
 # Datenschutzerklärung / Privacy Policy — Bookmark Bar Manager
 
-> Zuletzt aktualisiert / Last updated: 2026-12-24
+> Zuletzt aktualisiert / Last updated: 2026-12-25
 
 ---
 
@@ -16,13 +16,13 @@ Wenn du den Text eines Lesezeichens ausblendest, speichert die Erweiterung:
 
 Zusätzlich werden gespeichert:
 - **versteckte Ordnernamen** lokal auf diesem Gerät (`chrome.storage.local`, da Ordner keine URL für den geräteübergreifenden Abgleich haben),
-- eine kleine **Zuordnung pro Lesezeichen-ID** lokal auf diesem Gerät (um doppelte URLs mit verschiedenen Namen zuverlässig auseinanderzuhalten),
+- eine **Zuordnung pro Lesezeichen-ID** mit Name und Adresse lokal auf diesem Gerät (um doppelte URLs mit verschiedenen Namen zuverlässig auseinanderzuhalten und Namen aus einer lokalen Leiste zu sichern),
 - **Statuswerte**, ob die jeweiligen Trenner-Favicons (`bar`, `dot`, `gap`, `wide`) bereits einmal geladen wurden,
 - ein **Merker**, dass du den Hinweis auf der Einstellungsseite geschlossen hast, lokal auf diesem Gerät, sowie
 - die optionale **Tastenkürzel-Einstellung** (`bbm_settings`, an/aus) in `chrome.storage.sync`.
 
 ### Wie Daten gespeichert und übertragen werden
-- **Chrome Sync (`chrome.storage.sync`):** URL und ursprünglicher Titel ausgeblendeter Lesezeichen sowie die optionale Tastenkürzel-Einstellung werden über deinen Browser im **Google-Konto-Sync** gespeichert und zwischen deinen eigenen angemeldeten Chrome-Geräten synchronisiert. Dabei werden diese Daten ausschließlich über die Server von Google im Rahmen von Chrome Sync übertragen.
+- **Chrome Sync (`chrome.storage.sync`):** URL und ursprünglicher Titel ausgeblendeter Lesezeichen sowie die optionale Tastenkürzel-Einstellung werden über deinen Browser im **Google-Konto-Sync** gespeichert und zwischen deinen eigenen angemeldeten Chrome-Geräten synchronisiert. Dabei werden diese Daten ausschließlich über die Server von Google im Rahmen von Chrome Sync übertragen. Ab Chrome 134 gilt das nur für Lesezeichen, die Chrome selbst synchronisiert. Namen und Adressen aus einer lokalen Leiste bleiben auf deinem Gerät. Hat eine Version bis 1.2.1 solche Namen schon in Chrome Sync gesichert, bleiben sie dort, bis du sie wieder einblendest oder umbenennst.
 - **Lokaler Speicher (`chrome.storage.local`):** Versteckte Ordnernamen, die gerätespezifische ID-Zuordnung und die Cache-Flags verbleiben ausschließlich lokal auf deinem Gerät.
 - **Favicons (`favicon`-Berechtigung):** Website-Symbole werden ausschließlich innerhalb der Einstellungsseite direkt aus dem lokalen Favicon-Cache von Chrome geladen. Dafür wird keine Verbindung zu den Webseiten aufgebaut.
 - **Kein eigener Server:** Der Entwickler betreibt keinen Server für die Erweiterung. Die Seiten der Erweiterung selbst dürfen keine Netzwerkverbindungen aufbauen (`connect-src 'none'`).
@@ -59,13 +59,13 @@ Only when you hide a bookmark's name, the extension stores:
 
 Additionally stored:
 - **hidden folder names** strictly on this device (`chrome.storage.local`, since folders have no URL for cross-device matching),
-- a small **per-device ID mapping** (to reliably distinguish duplicate URLs with different titles),
+- a **mapping per bookmark ID** with name and address, strictly on this device (to reliably distinguish duplicate URLs with different titles and to save names from a local bar),
 - one-time **separator cache flags** indicating whether each separator favicon (`bar`, `dot`, `gap`, `wide`) has been cached,
 - a **flag** that you dismissed the notice on the settings page, strictly on this device, and
 - the opt-in **keyboard shortcuts preference** (`bbm_settings`, on/off) in `chrome.storage.sync`.
 
 ### How Data Is Stored and Transmitted
-- **Chrome Sync (`chrome.storage.sync`):** URLs and original titles of hidden bookmarks plus the opt-in keyboard shortcuts toggle are saved in your browser's **Chrome Sync** storage so they can be restored across your own signed-in Chrome devices. This transmits those entries solely through Google's Chrome Sync infrastructure.
+- **Chrome Sync (`chrome.storage.sync`):** URLs and original titles of hidden bookmarks plus the opt-in keyboard shortcuts toggle are saved in your browser's **Chrome Sync** storage so they can be restored across your own signed-in Chrome devices. This transmits those entries solely through Google's Chrome Sync infrastructure. From Chrome 134 on, this only applies to bookmarks that Chrome itself syncs. Names and addresses from a local bar stay on your device. If a version up to 1.2.1 already saved such names in Chrome Sync, they stay there until you show or rename them.
 - **Local storage (`chrome.storage.local`):** Hidden folder names, the per-device ID mapping, and separator cache flags remain strictly on your local device.
 - **Favicons (`favicon` permission):** Existing website icons are read directly from Chrome's local favicon cache to render them on the extension's settings page. This does not contact the websites.
 - **No developer server:** The developer runs no server for the extension. The extension's own pages are not allowed to open network connections (`connect-src 'none'`).
@@ -76,9 +76,9 @@ Additionally stored:
 The developer receives no data from you and never sells, rents, or shares any. Your saved names and addresses exist only in your browser and in your Google account (Chrome Sync). When a separator page loads, GitHub receives the connection data described above.
 
 ### Data Retention and User Controls
-- Restore individual bookmark names with their toggle, or click **"Alle einblenden" (Show all)** to restore everything and delete the corresponding backup entries.
+- Restore individual bookmark names with their toggle, or click **"Show all"** to restore everything and delete the corresponding backup entries.
 - If you move a hidden bookmark out of the bar or edit its address, its name stays saved.
-- Remove unused entries for deleted bookmarks via **"Aufräumen" (Clean up)**. You see which names will be deleted first.
+- Remove unused entries for deleted bookmarks via **"Clean up"**. You see which names will be deleted first.
 - Export or import a local JSON backup of your saved bookmark names at any time. The file contains names and addresses, and for folders the name and checksums of the contents. It is not transmitted anywhere.
 - Uninstalling the extension removes all extension storage automatically.
 

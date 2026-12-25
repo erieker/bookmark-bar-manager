@@ -544,6 +544,8 @@
       gap: 8px;
     }
 
+    .card-header h2 { font: inherit; }
+
     .bar-badge {
       font-size: 11px;
       font-weight: 600;
@@ -1332,9 +1334,10 @@
           <p class="subtitle" data-i18n="optionsSubtitle">Hide names per bookmark or folder · icon-free separators · reorder &amp; sync</p>
         </div>
       </div>
-      <span class="version-pill" id="version">v1.2.1</span>
+      <span class="version-pill" id="version">v1.2.2</span>
     </header>
 
+    <main>
     <div class="notice" id="notice" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="10"></circle>
@@ -1409,7 +1412,7 @@
 
     <div id="bars-container" tabindex="-1">
       <div class="card">
-        <div class="card-header" data-i18n="defaultBarTitle">Bookmarks bar</div>
+        <div class="card-header"><h2 data-i18n="defaultBarTitle">Bookmarks bar</h2></div>
         <div class="loading" data-i18n="loadingBookmarks">Loading bookmarks…</div>
       </div>
     </div>
@@ -1420,6 +1423,8 @@
         <span data-i18n="refreshBtn">Refresh</span>
       </button>
     </div>
+
+    </main>
 
     <footer>Bookmark Bar Manager</footer>
   </div>

@@ -284,7 +284,7 @@ test('a folder name without a matching folder is reported, not guessed', async (
   folderWith(target, '', 'x', 'y');
   const res = await target.send({ action: 'importBackup', payload: backup });
   assert.deepEqual(res.rejected, [{ name: 'Secret', reason: 'folderNotFound' }]);
-  assert.equal(target.stores.local.bbm_folder_titles, undefined);
+  assert.deepEqual(target.stores.local.bbm_folder_titles, {});
 
   const oldFormat = { ...backup, version: 2, folders: [{ id: secret, title: 'Secret' }] };
   assert.deepEqual((await target.send({ action: 'importBackup', payload: oldFormat })).rejected, [{ name: 'Secret', reason: 'folderNotFound' }]);
@@ -418,4 +418,184 @@ test('messages from anywhere but the extension pages are refused', async () => {
   for (const sender of [{ id: 'other', url: 'chrome-extension://other/options.html' }, { id: EXTENSION_ID, url: 'https://evil.example/' }]) {
     assert.equal((await ext.sendRaw({ action: 'showAllText' }, sender)).success, false);
   }
+});
+
+// ---------- limits and errors of Chrome ----------
+
+test('hide all fills Chrome Sync up to its limit and says why the rest stays visible', async () => {
+  const ext = createExtension();
+  for (let i = 0; i < 530; i++) ext.user.create({ parentId: '1', title: `N${i}`, url: `https://n${i}.example/` });
+  const res = await ext.send({ action: 'hideAllText' });
+  assert.equal(res.hidden, 512);
+  assert.equal(res.failed, 18);
+  assert.equal(res.reason, 'errSyncFull');
+  assert.ok(ext.writes.sync < 5, `sync writes: ${ext.writes.sync}`);
+  assert.deepEqual(ext.titles().filter(Boolean), Array.from({ length: 18 }, (_, i) => `N${512 + i}`));
+  await assert.rejects(ext.send({ action: 'hideText', bookmarkId: res.hiddenIds.length && ext.node('1').children.at(-1) }), /errSyncFull/);
+  assert.equal((await ext.send({ action: 'showAllText' })).restored, 512);
+});
+
+test('a name that is too long for Chrome Sync stays visible with a clear reason', async () => {
+  const ext = createExtension();
+  const [mail, long] = await barWith(ext, 'Mail', 'Long');
+  ext.user.update(long, { title: 'L'.repeat(9000) });
+  const res = await ext.send({ action: 'hideAllText' });
+  assert.deepEqual([res.hidden, res.failed, res.reason], [1, 1, 'errSyncItemTooLarge']);
+  assert.equal(ext.node(mail).title, '');
+  await assert.rejects(ext.send({ action: 'hideText', bookmarkId: long }), /errSyncItemTooLarge/);
+});
+
+test('error texts of Chrome are translated', async () => {
+  const ext = createExtension();
+  const [mail] = await barWith(ext, 'Mail');
+  const failWith = async (message) => {
+    ext.chrome.bookmarks.update = (id, changes, callback) => {
+      ext.fail(callback, message);
+    };
+    return (await ext.sendRaw({ action: 'setTitle', bookmarkId: mail, title: 'New' })).error;
+  };
+  assert.equal(await failWith("Can't find bookmark for id."), 'errBarChanged');
+  assert.equal(await failWith('Bookmark editing is disabled.'), 'errEditingDisabled');
+  assert.equal(await failWith('This request exceeds the MAX_WRITE_OPERATIONS_PER_MINUTE quota.'), 'errSyncBusy');
+  assert.equal(await failWith('Something new'), 'errChrome Something new');
+});
+
+test('a very long name can be changed and brought back', async () => {
+  const ext = createExtension();
+  const name = 'N'.repeat(400);
+  const id = ext.user.create({ parentId: '1', title: name, url: 'https://long.example/' }).id;
+  await ext.send({ action: 'setTitle', bookmarkId: id, title: 'Short' });
+  await ext.send({ action: 'setTitle', bookmarkId: id, title: name });
+  assert.deepEqual(ext.titles(), [name]);
+});
+
+test('show all also removes the list of versions up to 1.0.6', async () => {
+  const ext = createExtension({ sync: { bbm_hidden_titles: { 10: 'Mail', 77: 'Elsewhere' } } });
+  ext.user.create({ parentId: '1', title: '', url: 'https://mail.example/' });
+  await ext.list();
+  assert.ok('bbm_hidden_titles' in ext.stores.sync);
+  await ext.send({ action: 'showAllText' });
+  assert.deepEqual(ext.titles(), ['Mail']);
+  assert.deepEqual(ext.stores.sync, {});
+});
+
+// ---------- bookmarks that only exist on this device ----------
+
+test('names from a local bar stay on this device', async () => {
+  const ext = createExtension({ syncing: false });
+  const [mail] = await barWith(ext, 'Mail', 'News');
+  await ext.send({ action: 'hideAllText' });
+  await ext.send({ action: 'setTitle', bookmarkId: mail, title: 'Inbox' });
+  ext.user.update(mail, { url: 'https://new-mail.example/' });
+  assert.deepEqual(itemsOf(await ext.list()).map((i) => i.originalTitle), ['Inbox', 'News']);
+  assert.deepEqual(ext.stores.sync, {});
+  await ext.send({ action: 'showAllText' });
+  assert.deepEqual(ext.titles(), ['Inbox', 'News']);
+  assert.deepEqual(ext.stores.local.bbm_local_titles, {});
+});
+
+test('the limit of Chrome Sync does not apply to a local bar', async () => {
+  const ext = createExtension({ syncing: false });
+  for (let i = 0; i < 530; i++) ext.user.create({ parentId: '1', title: `N${i}`, url: `https://n${i}.example/` });
+  const res = await ext.send({ action: 'hideAllText' });
+  assert.deepEqual([res.hidden, res.failed], [530, 0]);
+});
+
+test('the same address in the account bar and in the local bar keeps both names apart', async () => {
+  const ext = createExtension({ localBar: true });
+  const account = ext.user.create({ parentId: '1', title: 'Account', url: 'https://same.example/' }).id;
+  const local = ext.user.create({ parentId: '3', title: 'Local', url: 'https://same.example/' }).id;
+  await ext.send({ action: 'hideAllText' });
+  assert.deepEqual(ext.savedNames(), ['Account']);
+  assert.deepEqual((await ext.list()).bars.map((bar) => bar.items[0].originalTitle), ['Account', 'Local']);
+
+  const backup = await ext.send({ action: 'exportBackup' });
+  assert.deepEqual(backup.entries, [{ url: 'https://same.example/', titles: ['Account', 'Local'] }]);
+  await ext.send({ action: 'showText', bookmarkId: account });
+  assert.deepEqual((await ext.list()).bars[1].items[0].originalTitle, 'Local');
+  await ext.send({ action: 'showAllText' });
+  assert.deepEqual([ext.node(account).title, ext.node(local).title], ['Account', 'Local']);
+  assert.deepEqual(ext.stores.sync, {});
+});
+
+test('local names survive new bookmark ids and go to Chrome Sync once the bookmarks are synced', async () => {
+  const ext = createExtension({ syncing: false });
+  const [mail, news] = await barWith(ext, 'Mail', 'News');
+  await ext.send({ action: 'hideAllText' });
+  ext.user.update(mail, { url: 'https://news.example/' });
+  ext.user.update(news, { url: 'https://mail.example/' });
+  assert.deepEqual(itemsOf(await ext.list()).map((i) => i.originalTitle), ['News', 'Mail']);
+
+  ext.user.remove(mail);
+  ext.user.create({ parentId: '1', title: '', url: 'https://news.example/' });
+  ext.user.update('1', { syncing: true });
+  assert.deepEqual(itemsOf(await ext.list()).map((i) => i.originalTitle), ['Mail', 'News']);
+  assert.deepEqual(ext.savedNames(), ['Mail', 'News']);
+});
+
+test('names an earlier version put into Chrome Sync for a local bar are still found and removed', async () => {
+  const ext = createExtension({ syncing: true });
+  const [mail, news] = await barWith(ext, 'Mail', 'News');
+  await ext.send({ action: 'hideAllText' });
+  ext.user.update('1', { syncing: false });
+  ext.stores.local = {};
+  assert.deepEqual(itemsOf(await ext.list()).map((i) => i.originalTitle), ['Mail', 'News']);
+  await ext.send({ action: 'setTitle', bookmarkId: mail, title: 'Inbox' });
+  assert.deepEqual(ext.savedNames(), ['News']);
+  await ext.send({ action: 'showText', bookmarkId: news });
+  assert.deepEqual(ext.stores.sync, {});
+  assert.equal(itemsOf(await ext.list())[0].originalTitle, 'Inbox');
+});
+
+test('a backup for a local bar goes into the local storage', async () => {
+  const source = createExtension({ syncing: false });
+  await barWith(source, 'Mail', 'News');
+  await source.send({ action: 'hideAllText' });
+  const payload = await source.send({ action: 'exportBackup' });
+
+  const target = createExtension({ syncing: false });
+  for (const name of ['news', 'mail']) target.user.create({ parentId: '1', title: '', url: `https://${name}.example/` });
+  const res = await target.send({ action: 'importBackup', payload });
+  assert.deepEqual([res.imported, res.skipped, res.rejected], [2, 0, []]);
+  assert.deepEqual(target.stores.sync, {});
+  assert.deepEqual(itemsOf(await target.list()).map((i) => i.originalTitle), ['News', 'Mail']);
+  assert.equal((await target.send({ action: 'importBackup', payload })).skipped, 2);
+});
+
+test('the name of a deleted local bookmark waits for its return or for clean up', async () => {
+  const ext = createExtension({ syncing: false });
+  const [mail, news] = await barWith(ext, 'Mail', 'News');
+  await ext.send({ action: 'hideAllText' });
+  ext.user.remove(mail);
+  ext.user.remove(news);
+  assert.deepEqual((await ext.list()).orphans.map((o) => o.names), [['Mail'], ['News']]);
+  assert.deepEqual((await ext.send({ action: 'exportBackup' })).entries.map((e) => e.titles), [['Mail'], ['News']]);
+
+  // Undo in the bookmark manager of Chrome creates the bookmark again.
+  ext.user.create({ parentId: '1', title: '', url: 'https://mail.example/' });
+  const { bars, orphans } = await ext.list();
+  assert.equal(bars[0].items[0].originalTitle, 'Mail');
+  assert.deepEqual(orphans.map((o) => o.names), [['News']]);
+  assert.equal((await ext.send({ action: 'cleanupOrphans', keys: orphans.map((o) => o.key) })).removed, 1);
+  assert.deepEqual(Object.values(ext.stores.local.bbm_local_titles).map((r) => r.t), ['Mail']);
+});
+
+// ---------- two devices ----------
+
+test('a change that is still arriving from another device is not reported as a leftover', async () => {
+  const other = createExtension();
+  await barWith(other, 'Mail');
+  await other.send({ action: 'hideAllText' });
+
+  // The saved name arrives before the bookmark itself changes.
+  const ext = createExtension({ sync: other.stores.sync });
+  const [mail] = await barWith(ext, 'Mail');
+  const before = await ext.list();
+  assert.deepEqual(before.orphans, []);
+  assert.equal((await ext.send({ action: 'cleanupOrphans', keys: Object.keys(ext.stores.sync) })).removed, 0);
+  ext.user.update(mail, { title: '' });
+  assert.equal(itemsOf(await ext.list())[0].originalTitle, 'Mail');
+
+  ext.user.update(mail, { title: 'Renamed in Chrome' });
+  assert.deepEqual((await ext.list()).orphans.map((o) => o.names), [['Mail']]);
 });
